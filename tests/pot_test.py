@@ -16,9 +16,10 @@ from pathlib import Path
 import h5py
 
 HERE = Path(__file__).resolve().parent
-TOOL = HERE.parent / "slicebpm_runtime.py"
-sys.path.insert(0, str(HERE.parent))
-from slicebpm_runtime import AXES, GUI_PV, POT_PV  # noqa: E402
+REPO = HERE.parent
+sys.path.insert(0, str(REPO))
+from slicebpm_runtime.config import AXES  # noqa: E402
+from slicebpm_runtime.pvs import GUI_PV, POT_PV  # noqa: E402
 
 FAKE = '''import json, os
 def caget(pv, timeout=None):
@@ -36,7 +37,7 @@ def main():
     (tmp / "fake").mkdir()
     (tmp / "fake" / "epics.py").write_text(FAKE)
     pvf = tmp / "pvs.json"
-    env = {**os.environ, "PYTHONPATH": str(tmp / "fake"), "FAKE_PV_FILE": str(pvf)}
+    env = {**os.environ, "PYTHONPATH": f"{tmp / 'fake'}:{REPO}", "FAKE_PV_FILE": str(pvf)}
     work = tmp / "work"
     shutil.copytree(Path(a.folder) / "work", work)
     st = json.loads((work / "state.json").read_text())
@@ -53,7 +54,7 @@ def main():
                                    **{POT_PV[x]: pots[x] + off.get(x, 0.0) for x in AXES}}))
 
     def tool(*args, ok=True, want=None):
-        r = subprocess.run([a.python, str(TOOL), *map(str, args)], capture_output=True, text=True, env=env)
+        r = subprocess.run([a.python, "-m", "slicebpm_runtime", *map(str, args)], capture_output=True, text=True, env=env)
         out = r.stdout + r.stderr
         good = (r.returncode == 0) == ok and (want is None or want in out)
         print(f"{'PASS' if good else 'FAIL'}: {' '.join(map(str, args[:3]))} -> exit {r.returncode}"

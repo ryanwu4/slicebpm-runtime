@@ -1,0 +1,28 @@
+[workspace]
+name = "slicebpm-runtime"
+channels = ["conda-forge"]
+platforms = ["linux-64"]
+
+# Runtime: what the package imports, pinned to facet-srv01's `python3` (LCLS anaconda python3_rhel7_env, checked by Ryan
+# 2026-12-04: numpy 2.4.6, h5py 3.12.1, pyepics) and the deploy repo's host Python, so the tests run what the machine runs.
+[dependencies]
+python = "==3.12.11"
+numpy = "==2.4.6"
+h5py = "==3.12.1"
+pyepics = "==3.5.8"
+
+[tasks]
+# sha256 of the package source; `python3 -m slicebpm_runtime version` prints the same on facet-srv01
+code-hash = { cmd = "python -m slicebpm_runtime version", env = { PYTHONPATH = "." } }
+
+# Tests only: never imported by the package.
+[feature.test.dependencies]
+pytest = "*"
+ruff = "*"
+
+[feature.test.tasks]
+test = { cmd = "pytest tests", env = { PYTHONPATH = "." } }
+lint = { cmd = "ruff check --select F,E9 --line-length 120 slicebpm_runtime tests" }
+
+[environments]
+default = ["test"]

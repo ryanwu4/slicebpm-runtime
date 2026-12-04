@@ -25,7 +25,8 @@ import h5py
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
-TOOL = HERE.parent / "slicebpm_runtime.py"
+REPO = HERE.parent
+TOOL = ["-m", "slicebpm_runtime"]                   # run from the repo root (cwd=REPO)
 REAL = HERE / "data/pySliceBPM_00002_cont_2026-12-03-105753.h5"     # 12-03 10:57 scan: its jaw edges and shot count
 AXES = ["S1EL_x", "S1EL_y", "S2EL_x", "S2EL_y", "S2ER_x", "S2ER_y", "S1ER_x", "S1ER_y"]
 NOISE = {"x1": 60.0, "y1": 45.0, "x2": 120.0, "y2": 50.0}
@@ -90,7 +91,7 @@ class Machine:
 
 
 def run(py, *args, expect_fail=None):
-    r = subprocess.run([py, str(TOOL), *map(str, args)], capture_output=True, text=True)
+    r = subprocess.run([py, *TOOL, *map(str, args)], capture_output=True, text=True, cwd=REPO)
     out = r.stdout + r.stderr
     if expect_fail is None and r.returncode != 0:
         print(out)
@@ -194,7 +195,7 @@ def main():
             st = json.loads((work / "state.json").read_text())
             pend = dict(st["pending"]["proposed_um"])
             run(py, "applied", "--work", work)
-            r = subprocess.run([py, str(TOOL), "step", "--work", str(work), str(scan()), "--objective", "return"],
+            r = subprocess.run([py, *TOOL, "step", "--work", str(work), str(scan()), "--objective", "return"], cwd=REPO,
                                capture_output=True, text=True)
             res["moves_not_typed"] = ("refused: " + (r.stdout + r.stderr).strip().splitlines()[-1][:100]) if r.returncode \
                 else "accepted (" + next((ln for ln in r.stdout.splitlines() if "seen / predicted" in ln), "") + ")"
