@@ -1,24 +1,26 @@
-"""End-to-end run of the slicebpm_runtime command line against a made-up machine (12-04, before the slice-BPM block).
+"""End-to-end run of the slicebpm_runtime calls (block.py, as the console notebook makes them) against a made-up machine (12-04, before the slice-BPM block).
 
 The machine: the response file's beam at a different grid point than the tool assumes (L2 +1 deg), its charge profile
 reshaped (witness x 1.15, drive tilted +-15 %), its mover columns scaled 0.8-1.25x and mixed 20 % with a neighbour, a
 GUI -> model sign per axis unknown to the tool, a 5 % quadratic term, constant BPM offsets, per-shot noise as on 12-03
 (x1 60, y1 45, x2 120, y2 50 um), a slow orbit drift, its energy axis +30 MeV from the model's. Each scan: the 12-03
 file's jaw edges (gap 0.18-0.31 mm), shot energies jittered 7 MeV rms, a fresh timestamp, the pySliceBPM schema-2
-layout. Runs the block's sequence through the tool's command line: init, 3 reference scans, pairs on 4 axes, return from
+layout. Runs the block's sequence through the tool's calls, in this process: init, 3 reference scans, pairs on 4 axes, return from
 a 2-axis detune, overlap in y, overlap in x and y, and every refusal (reused or stale scan, unmarked move table, partial or
 mistyped setpoints, missing Q0D, pair files out of order). tests/test_block.py runs it and compares the results with
 tests/data/expected/.
 
-  python tests/sim_machine.py response/slicebpm_response_D1203_E_B10_2_v1.json [--python PY] [--seed 0] [--extra-pair S1ER_x]
+  python tests/sim_machine.py response/slicebpm_response_D1203_E_B10_2_v1.json [--seed 0] [--extra-pair S1ER_x]
       [--spacing-tol 1]   -> tests/out/runtime_test/seed0/result.json
+(any Python with numpy and h5py runs it, e.g. a 3.6 one to check the package there)
 """
 import argparse
+import io
 import json
 import shutil
-import subprocess
 import sys
 import time
+from contextlib import redirect_stdout
 from datetime import datetime
 from pathlib import Path
 
@@ -27,7 +29,9 @@ import numpy as np
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent
-TOOL = ["-m", "slicebpm_runtime"]                   # run from the repo root (cwd=REPO)
+sys.path.insert(0, str(REPO))
+from slicebpm_runtime import block  # noqa: E402
+from slicebpm_runtime.util import Refused  # noqa: E402
 REAL = HERE / "data/pySliceBPM_00002_cont_2026-12-03-105753.h5"     # 12-03 10:57 scan: its jaw edges and shot count
 AXES = ["S1EL_x", "S1EL_y", "S2EL_x", "S2EL_y", "S2ER_x", "S2ER_y", "S1ER_x", "S1ER_y"]
 NOISE = {"x1": 60.0, "y1": 45.0, "x2": 120.0, "y2": 50.0}
@@ -98,16 +102,24 @@ class Machine:
         time.sleep(0.02)
 
 
-def run(py, *args, expect_fail=None):
-    r = subprocess.run([py, *TOOL, *map(str, args)], capture_output=True, text=True, cwd=REPO)
-    out = r.stdout + r.stderr
-    if expect_fail is None and r.returncode != 0:
-        print(out)
-        sys.exit(f"unexpected failure of {args[:2]}")
-    if expect_fail is not None:
-        if r.returncode == 0 or expect_fail not in out:
+def run(fn, *args, expect_fail=None, **kw):
+    """One call of the tool, as the notebook makes it: its printed output, and a refusal's reason. expect_fail: a
+    refusal is expected, its reason containing this."""
+    buf = io.StringIO()
+    try:
+        with redirect_stdout(buf):
+            fn(*args, **kw)
+    except Refused as exc:
+        out = buf.getvalue() + f"REFUSED: {exc}\n"
+        if expect_fail is None or expect_fail not in out:
             print(out)
-            sys.exit(f"expected a refusal containing {expect_fail!r} from {args[:2]}")
+            sys.exit(f"unexpected refusal from {fn.__name__}" if expect_fail is None
+                     else f"expected a refusal containing {expect_fail!r} from {fn.__name__}")
+        return out
+    out = buf.getvalue()
+    if expect_fail is not None:
+        print(out)
+        sys.exit(f"expected a refusal containing {expect_fail!r} from {fn.__name__}")
     return out
 
 
@@ -150,7 +162,6 @@ def type_moves(M, work, out):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("response")
-    ap.add_argument("--python", default=sys.executable)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--extra-pair", nargs="*", default=[], help="axes paired besides the four (e.g. S1ER_x)")
     ap.add_argument("--spacing-tol", type=float, default=None, help="the x + y overlap's --spacing-tol-um")
@@ -162,7 +173,7 @@ def main():
     if d.exists():
         shutil.rmtree(d)
     d.mkdir(parents=True)
-    work, py, k = d / "work", a.python, [0]
+    work, k = d / "work", [0]
 
     def scan(**kw):
         k[0] += 1
@@ -171,13 +182,13 @@ def main():
         return p
 
     res = {"seed": a.seed, "true_sign": dict(zip(AXES, M.sign.tolist())), "refusals": []}
-    print(run(py, "init", "--work", work, "--response", a.response, "--setpoints", *[f"{x}={M.gui[x]}" for x in AXES]))
-    out = run(py, "ref", "--work", work, scan(), scan(), scan())
+    print(run(block.init, work, a.response, setpoints=dict(M.gui)))
+    out = run(block.ref, work, [scan(), scan(), scan()])
     print(out)
     res["ref"] = [ln.strip() for ln in out.splitlines() if "lined up" in ln or "cut " in ln]
-    run(py, "step", "--work", work, scan(), "--objective", "return", expect_fail="no usable axis")
-    run(py, "step", "--work", work, scan(with_q0d=False), "--objective", "return", expect_fail="no Q0D_B")
-    run(py, "step", "--work", work, scan(q0d=-110.0), "--objective", "return", expect_fail="differs from the reference")
+    run(block.step, work, scan(), "return", expect_fail="no usable axis")
+    run(block.step, work, scan(with_q0d=False), "return", expect_fail="no Q0D_B")
+    run(block.step, work, scan(q0d=-110.0), "return", expect_fail="differs from the reference")
     res["refusals"] += ["no usable axis", "missing Q0D", "Q0D changed"]
     pairs = ["S2ER_x", "S2EL_y", "S2EL_x", "S2ER_y"] + list(a.extra_pair)   # S1EL_y ~ -S2EL_y, S1ER_x ~ -S2ER_x at B10
     res["pairs"] = {}
@@ -188,35 +199,35 @@ def main():
             files.append(scan())
         M.gui[x] = M.gui0[x]
         if x == pairs[0]:                                   # files out of time order
-            run(py, "pair", "--work", work, x, files[0], files[3], files[2], files[1], "--h-um", 200,
+            run(block.pair, work, x, [files[0], files[3], files[2], files[1]], 200,
                 expect_fail="not newer")
             res["refusals"].append("pair files out of order")
-        out = run(py, "pair", "--work", work, x, *files, "--h-um", 200)
+        out = run(block.pair, work, x, files, 200)
         print(out)
         st = json.loads((work / "state.json").read_text())["axes"][x]
         res["pairs"][x] = {"sign": st["sign"], "true": int(M.sign[AXES.index(x)]), "source": st["source"]}
     # return test
     M.gui["S2EL_x"] += 0.30
     M.gui["S2ER_x"] -= 0.25                                # detune paired axes, as the block will
-    run(py, "sync", "--work", work, "--setpoints", *[f"{x}={M.gui[x]}" for x in AXES])   # the detune typed by hand
+    run(block.sync, work, setpoints=dict(M.gui))   # the detune typed by hand
     res["return"] = []
     for it in range(5):
         s_now = scan()
-        out = run(py, "step", "--work", work, s_now, "--objective", "return", "--axes", *pairs, "S2EL_x")   # dup axis
+        out = run(block.step, work, s_now, "return", axes=[*pairs, "S2EL_x"])   # dup axis
         print(out)
         res["return"].append(miss(out))
         if it == 4:
-            run(py, "applied", "--work", work, "--discard")
+            run(block.applied, work, discard=True)
             break
         if it == 0:
-            run(py, "step", "--work", work, scan(), "--objective", "return", expect_fail="not marked")
-            run(py, "pair", "--work", work, "S2ER_y", scan(), scan(), scan(), scan(), "--h-um", 200, expect_fail="not marked")
+            run(block.step, work, scan(), "return", expect_fail="not marked")
+            run(block.pair, work, "S2ER_y", [scan(), scan(), scan(), scan()], 200, expect_fail="not marked")
             st = json.loads((work / "state.json").read_text())
             moved = [x for x, v in st["pending"]["proposed_um"].items() if v]
             if len(moved) >= 2:
-                run(py, "applied", "--work", work, "--setpoints", f"{moved[0]}=0.0", expect_fail="must list")
+                run(block.applied, work, setpoints={moved[0]: 0.0}, expect_fail="must list")
             prop = {x: st["setpoints"][x] + st["pending"]["proposed_um"][x] * 1e-3 for x in moved}
-            run(py, "applied", "--work", work, "--setpoints", *[f"{x}={v / 10:.4f}" for x, v in prop.items()],
+            run(block.applied, work, setpoints={x: float(f"{v / 10:.4f}") for x, v in prop.items()},
                 expect_fail="differ from the move table")
             res["refusals"] += ["step with a move table unmarked", "pair with a move table unmarked",
                                 "applied with a missing axis", "applied with a typo"]
@@ -225,56 +236,58 @@ def main():
             # applied run, but the moves never reached the machine: the next scan shows none of the predicted change
             st = json.loads((work / "state.json").read_text())
             pend = dict(st["pending"]["proposed_um"])
-            run(py, "applied", "--work", work)
-            r = subprocess.run([py, *TOOL, "step", "--work", str(work), str(scan()), "--objective", "return"], cwd=REPO,
-                               capture_output=True, text=True)
-            res["moves_not_typed"] = ("refused: " + (r.stdout + r.stderr).strip().splitlines()[-1][:100]) if r.returncode \
-                else "accepted (" + next((ln for ln in r.stdout.splitlines() if "seen / predicted" in ln), "") + ")"
-            if r.returncode == 0:
-                run(py, "applied", "--work", work, "--discard")
+            run(block.applied, work)
+            try:
+                with redirect_stdout(io.StringIO()) as buf:
+                    block.step(work, scan(), "return")
+                res["moves_not_typed"] = "accepted (" + next((ln for ln in buf.getvalue().splitlines()
+                                                              if "seen / predicted" in ln), "") + ")"
+                run(block.applied, work, discard=True)
+            except Refused as exc:
+                res["moves_not_typed"] = "refused: " + str(exc)[:100]
             for x, v in pend.items():                # now type them for real; the tool already has them
                 M.gui[x] += v * 1e-3
             continue
         type_moves(M, work, out)
-        run(py, "applied", "--work", work)
+        run(block.applied, work)
         if it == 1:
             # a scan taken after the move table but before typing (and before applied): refused by its start time
-            run(py, "step", "--work", work, stale, "--objective", "return", expect_fail="before the last applied")
-            run(py, "step", "--work", work, s_now, "--objective", "return", expect_fail="already used")
+            run(block.step, work, stale, "return", expect_fail="before the last applied")
+            run(block.step, work, s_now, "return", expect_fail="already used")
             res["refusals"] += ["scan started before applied", "reused scan"]
     res["return_gui_from_start_um"] = {x: round((M.gui[x] - M.gui0[x]) * 1e3) for x in pairs}
     # overlap from the start setpoints
     for x in AXES:
         M.gui[x] = M.gui0[x]
-    run(py, "sync", "--work", work, "--setpoints", *[f"{x}={M.gui[x]}" for x in AXES])
+    run(block.sync, work, setpoints=dict(M.gui))
     res["overlap_y"] = []
     for it in range(4):
-        out = run(py, "step", "--work", work, scan(), "--objective", "overlap", "--axes", *pairs)
+        out = run(block.step, work, scan(), "overlap", axes=pairs)
         print(out)
         res["overlap_y"].append(miss(out))
         if it == 3:
-            run(py, "applied", "--work", work, "--discard")
+            run(block.applied, work, discard=True)
             break
         type_moves(M, work, out)
-        run(py, "applied", "--work", work)
+        run(block.applied, work)
     # overlap in x and y from the start setpoints (12-04: x included; the tool holds the model's spacing change)
     for x in AXES:
         M.gui[x] = M.gui0[x]
-    run(py, "sync", "--work", work, "--setpoints", *[f"{x}={M.gui[x]}" for x in AXES])
+    run(block.sync, work, setpoints=dict(M.gui))
     res["overlap_xy"], res["overlap_xy_spacing_um"] = [], []
     for it in range(4):
-        out = run(py, "step", "--work", work, scan(), "--objective", "overlap", "--axes", *pairs,
-                  "--channels", "x1", "x2", "y1", "y2", *(["--spacing-tol-um", str(a.spacing_tol)] if a.spacing_tol is not None else []))
+        out = run(block.step, work, scan(), "overlap", axes=pairs, channels=["x1", "x2", "y1", "y2"],
+                  spacing_tol_um=a.spacing_tol)
         print(out)
         res["overlap_xy"].append(miss(out))
         sp = next((ln for ln in out.splitlines() if "since the start" in ln), "")
         res["overlap_xy_spacing_um"].append(float(sp.split("since the start ")[1].split(" /")[0]) if sp else None)
         if it == 3:
-            run(py, "applied", "--work", work, "--discard")
+            run(block.applied, work, discard=True)
             break
         type_moves(M, work, out)
-        run(py, "applied", "--work", work)
-    print(run(py, "status", "--work", work))
+        run(block.applied, work)
+    print(run(block.status, work))
     (d / "result.json").write_text(json.dumps(res, indent=1))
     print(json.dumps(res, indent=1))
 

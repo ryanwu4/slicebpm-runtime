@@ -15,14 +15,14 @@ except ImportError:                                  # the deploy's prod env has
 
 
 def scan_time(m, st):
-    """A scan's start in epoch seconds: raw t_start, else its end timestamp (refused unless --no-time-check)."""
+    """A scan's start in epoch seconds: raw t_start, else its end timestamp (refused unless init(no_time_check=True))."""
     if np.isfinite(m.get("t_start", np.nan)):
         return float(m["t_start"])
     t = parse_time(m["timestamp"])
     if t is None:
         if st.get("no_time_check"):
             return None
-        die(f"{m['file']}: no t_start and no readable timestamp (init --no-time-check turns the time checks off)")
+        die(f"{m['file']}: no t_start and no readable timestamp (init(no_time_check=True) turns the time checks off)")
     return t.timestamp()
 
 
@@ -96,7 +96,7 @@ def register_scans(st, scans, role):
             when = datetime.fromtimestamp(t).isoformat(timespec="seconds")
             if changed is not None and t <= changed:
                 die(f"{m['file']} started {when}, before the last applied / sync "
-                    f"({datetime.fromtimestamp(changed).isoformat(timespec='seconds')}): type the moves, run applied, then scan")
+                    f"({datetime.fromtimestamp(changed).isoformat(timespec='seconds')}): type the moves, run applied(), then scan")
             if role == "step" and last is not None and t <= last:
                 die(f"{m['file']} started {when}, not after the last scan used")
             if prev is not None and t <= prev:

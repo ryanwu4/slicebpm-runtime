@@ -1,12 +1,18 @@
-"""Small helpers shared by the modules: errors, times, hashes, HDF5 attribute text."""
+"""Small helpers shared by the modules: refusals, times, hashes, HDF5 attribute text."""
 import hashlib
-import sys
 from datetime import datetime
 from pathlib import Path
 
 
+class Refused(Exception):
+    """A call refused: it says why, and that nothing was saved where that matters. A notebook shows the message only."""
+
+    def _render_traceback_(self):                   # IPython's hook: the message instead of a traceback
+        return [f"REFUSED: {self}"]
+
+
 def die(msg):
-    sys.exit(f"ERROR: {msg}")
+    raise Refused(msg)
 
 
 def now_iso():

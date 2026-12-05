@@ -9,36 +9,35 @@ from .model import gui_jacobian, spacing_gui
 from .pvs import GUI_PV
 from .scans import register_scans
 from .solve import solve_step
-from .state import load_state, lock, log, save_state
+from .state import load_state, log, save_state
 from .util import die, now_iso
 
 
 def cmd_step(a):
-    lk = lock(a.work)  # noqa: F841
     st = load_state(a.work)
     ref = st["ref"]
     if ref is None:
         die("no reference: run ref first")
     p = st["pending"]
     if p is not None and not p.get("applied"):
-        die("the last move table is not marked: run applied (typed as proposed, or --setpoints with the values typed) "
-            "or applied --discard (nothing typed)")
+        die("the last move table is not marked: run applied() (typed as proposed), applied(setpoints={...}) (the values "
+            "typed) or applied(discard=True) (nothing typed)")
     if a.check_pvs:
         gui = read_pvs()
         off = {x: gui[x] - st["setpoints"][x] for x in AXES if abs(gui[x] - st["setpoints"][x]) > 0.001}
         if off:
             die("the GUI setpoints differ from this tool's: " + " ".join(f"{x} {v * 1e3:+.0f} um" for x, v in off.items())
-                + " (run sync --read-pvs if they were moved by hand)")
+                + " (sync(read_pvs=True) if they were moved by hand)")
         print("mover pots:")
         bad, unsure = pot_report(st, gui, read_pots(), a.pot_tol_mm)
         if unsure:
             print(f"WARNING: {' '.join(unsure)}: pot - setpoint > {a.pot_tol_mm * 1e3:.0f} um, but no pot offset was read at init "
-                  "(init --read-pvs records it): not judged")
+                  "(init(read_pvs=True) records it): not judged")
         if bad:
             die(f"the pots of {' '.join(bad)} are more than {a.pot_tol_mm * 1e3:.0f} um from their setpoints (less their offset "
                 "at init): a mover still moving, so this scan may have been taken before it arrived (wait for the pots, "
                 "then take a NEW scan; this one was not used), or one that did not move (check it in the GUI). A stopped "
-                "mover can sit up to ~0.1 mm off; --pot-tol-mm loosens the check. Nothing was saved.")
+                "mover can sit up to ~0.1 mm off; pot_tol_mm loosens the check. Nothing was saved.")
     vals, sig, sc = scan_quantities(st, a.scan)
     register_scans(st, [sc], "step")
     names = ref["names"]
@@ -60,7 +59,7 @@ def cmd_step(a):
             print(f"last moves: seen / predicted change along the prediction {t_proj:.2f} +- {t_err:.2f}")
             if t_proj < 0.5 and t_err < 0.15 and not a.force_scan:
                 die(f"this scan shows {t_proj:.2f} +- {t_err:.2f} of the change the last moves should make: was it taken "
-                    "before the moves were typed? Take a new scan (or --force-scan if the moves really did little). "
+                    "before the moves were typed? Take a new scan (or force_scan=True if the moves really did little). "
                     "Nothing was saved.")
     if p is not None and p.get("applied") and st["last_scan"] is not None and not a.no_update:
         big = [j for j in known if abs(du[j]) >= MIN_UPDATE_UM]
@@ -125,7 +124,7 @@ def cmd_step(a):
           f"after this step (model) {rms1:.1f} um ({chi1:.1f} sigma); directions used {nkeep}")
     print(ip_text(ip))
     if a.objective == "overlap" and not a.channels:
-        print("  (overlap uses y by default; --channels x1 x2 y1 y2 adds x, which the S2 x movers null mostly by changing "
+        print("  (overlap uses y by default; channels=['x1', 'x2', 'y1', 'y2'] adds x, which the S2 x movers null mostly by changing "
               "BC20's R56" + (": the spacing hold below limits that)" if extra is not None else ")"))
     if hold:
         k = int(np.argmax(np.abs(dq[hold] / s[hold])))
@@ -154,5 +153,8 @@ def cmd_step(a):
               f"{np.nansum(spg['spacing_um_per_mm'] * tot):+.1f} / {np.nansum(spg['drive_sz_um_per_mm'] * tot):+.1f} um"
               + (f" (without {' '.join(unk)}: no pair)" if unk else "")
               + (f"; spacing change since the start held to ~{tol:g} um (soft)" if extra is not None else ""))
-    print("then: applied --work ... (typed as proposed), applied --setpoints AXIS=MM ... (values typed), "
-          "or applied --discard (nothing typed); take the next scan AFTER typing")
+    print("then: applied() (typed as proposed), applied(setpoints={...}) (the values typed) or applied(discard=True) "
+          "(nothing typed); take the next scan AFTER applied")
+    return {"objective": a.objective, "scan": sc["meta"]["file"], "names": names, "selected": [names[i] for i in sel],
+            "measured": vals, "sigma": sig, "reference": ref["values"], "predicted_change": dict(zip(names, dq.tolist())),
+            "move_um": move, "slice_edges_GeV": ref["slice_edges_GeV"], "cut_GeV": ref["cut_GeV"]}

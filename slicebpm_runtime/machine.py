@@ -13,7 +13,7 @@ def read_pvs():
     try:
         import epics
     except ImportError:
-        die("--read-pvs / --check-pvs need pyepics")
+        die("read_pvs / check_pvs need pyepics")
     sp = {}
     for a in AXES:
         v = epics.caget(GUI_PV[a], timeout=3.0)

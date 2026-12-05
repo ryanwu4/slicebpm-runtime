@@ -12,8 +12,8 @@ h5py = "==3.12.1"
 pyepics = "==3.5.8"
 
 [tasks]
-# sha256 of the package source; `python3 -m slicebpm_runtime version` prints the same on facet-srv01
-code-hash = { cmd = "python -m slicebpm_runtime version", env = { PYTHONPATH = "." } }
+# sha256 of the package source; the console notebook's check_env() prints the same on facet-srv01
+code-hash = { cmd = "python -c 'from slicebpm_runtime import code_sha256; print(code_sha256())'", env = { PYTHONPATH = "." } }
 
 # Tests only: never imported by the package.
 [feature.test.dependencies]

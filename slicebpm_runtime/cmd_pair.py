@@ -4,15 +4,14 @@ import numpy as np
 from .config import AXES, C_SIGNIF, CHI2_SHAPE
 from .measure import poor_note, scan_quantities
 from .scans import register_scans
-from .state import load_state, lock, log, save_state
+from .state import load_state, log, save_state
 from .util import die, now_iso
 
 
 def cmd_pair(a):
-    lk = lock(a.work)  # noqa: F841
     st = load_state(a.work)
     if st["pending"] is not None and not st["pending"].get("applied"):
-        die("a move table is not marked: run applied (or applied --discard) first")
+        die("a move table is not marked: run applied() (or applied(discard=True)) first")
     if a.axis not in AXES:
         die(f"unknown axis {a.axis}")
     files = [a.zero, a.plus, a.zero2, a.minus]
@@ -59,3 +58,7 @@ def cmd_pair(a):
     save_state(a.work, st)
     log(a.work, {"cmd": "pair", "axis": a.axis, **ax["pairs"][-1], "sign": ax["sign"], "source": ax["source"]})
     print(f"  move {a.axis} back to {st['setpoints'][a.axis]:+.3f} mm (its setpoint) before the next scan")
+    return {"axis": a.axis, "h_um": a.h_um, "names": names, "column": dict(zip(names, col.tolist())),
+            "sigma": dict(zip(names, sig.tolist())), "model_column": dict(zip(names, (c * model).tolist())), "c": c,
+            "c_err": c_err, "chi2_shape": chi2, "counts": bool(abs(c) >= C_SIGNIF * c_err), "source": ax["source"],
+            "slice_edges_GeV": st["ref"]["slice_edges_GeV"], "cut_GeV": st["ref"]["cut_GeV"]}

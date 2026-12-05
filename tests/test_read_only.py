@@ -2,7 +2,7 @@
 
 Every line of the package's code (comments and string contents blanked) is checked against FORBIDDEN. PV names may
 appear only in pvs.py; pyepics only in machine.py, which may only caget; files may be opened or changed only in
-state.py (the work folder; init also makes the folder); scan files are opened read-only. The last tests check the
+state.py (the work folder, which init makes there); scan files are opened read-only. The last tests check the
 patterns themselves. This is a lint: it catches a write added by accident, not one disguised on purpose.
 """
 import io
@@ -27,8 +27,7 @@ FORBIDDEN = {
 PV_NAME = r"[\"'][A-Z0-9_]+(:[A-Za-z0-9_]+){2,}"
 FILE_OPS = (r"\bopen\(|\bos\.(?!environ\b)|\bshutil\b|\bremove\("
             r"|\.(write_text|write_bytes|unlink|rename|rmdir|touch|symlink_to|chmod|mkdir)\(")
-FILE_OPS_ALLOWED = {"state.py": FILE_OPS,                    # the work folder: lock, state.json, log.jsonl
-                    "cmd_setup.py": r"\bwork\.mkdir\("}      # init makes the work folder
+FILE_OPS_ALLOWED = {"state.py": FILE_OPS}                    # the work folder: lock, state.json, log.jsonl
 
 
 def blank(text):

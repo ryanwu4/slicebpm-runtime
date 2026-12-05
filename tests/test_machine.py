@@ -5,6 +5,7 @@ from conftest import make_state
 from slicebpm_runtime.config import AXES
 from slicebpm_runtime.machine import pot_report, read_pots, read_pvs
 from slicebpm_runtime.pvs import GUI_PV, POT_PV
+from slicebpm_runtime.util import Refused
 
 
 def test_pot_pvs_are_setpoint_plus_two():
@@ -21,7 +22,7 @@ def test_read_pvs(fake_epics):
 
 def test_read_pvs_refuses_a_missing_answer(fake_epics):
     fake_epics.update({GUI_PV[a]: 0.0 for a in AXES[:-1]})
-    with pytest.raises(SystemExit, match="no answer"):
+    with pytest.raises(Refused, match="no answer"):
         read_pvs()
 
 
