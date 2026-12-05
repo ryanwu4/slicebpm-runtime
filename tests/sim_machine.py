@@ -87,6 +87,10 @@ class Machine:
             f.attrs["timestamp"] = datetime.now().isoformat()
             ms = f.create_group("machine_state")
             ms.attrs["bc20_efb"] = 0.0
+            for x in AXES:                                      # as pySliceBPM records since 12-04, at the sweep's end
+                ms.attrs[f"sext_mover:{GUI_PV[x]}"] = self.gui[x]
+            for supply, kG in (("2145", 683.77), ("2165", -3715.27), ("2335", -3487.47), ("2365", 984.59)):
+                ms.attrs[f"sext_bact:LI20:LGPS:{supply}"] = kG
             tm = qs / qs.max() * 1.2e9 * (1 + 0.03 * self.rng.normal(size=len(qs)))
             f["raw/bpm/TMIT_2445"], f["raw/bpm/TMIT_3156"], f["raw/bpm/TMIT_3218"] = tm, tm * 1.1, tm * 1.05
             for ch, key in KEY.items():

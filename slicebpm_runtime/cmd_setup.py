@@ -9,7 +9,7 @@ from .config import AXES, CH, EDGE_Q, MODEL_AXIS, NSLICE, POT_TOL_MM, SPACING_SE
 from .machine import pot_report, read_pots, read_pvs
 from .measure import auto_cut, ip_offsets, ip_text, measured_quantities, text_profile, trend_fit, windows
 from .model import align_energy, model_quantities
-from .scans import read_scan, register_scans
+from .scans import check_setpoints, read_scan, register_scans
 from .state import load_state, log, parse_setpoints, save_state
 from .util import die, now_iso, sha
 
@@ -74,6 +74,8 @@ def cmd_ref(a):
     if len({s["meta"]["sha"] for s in scans}) < len(scans):
         die("the same scan is given twice")
     register_scans(st, scans, "ref")
+    for s in scans:
+        check_setpoints(s["meta"], st["setpoints"], "the tool's record")
     sc = {k: np.concatenate([s[k] for s in scans]) for k in ("E", "q", "jaw", "gap", *CH)}
     sc["M"], sc["z_target"] = scans[0]["M"], scans[0]["z_target"]          # for the IP offsets
     c = np.polyfit(sc["jaw"], sc["E"], 1)
@@ -103,7 +105,7 @@ def cmd_ref(a):
     ref = {"files": [s["meta"] for s in scans], "jaw_GeV_per_mm": float(c[0]), "jaw_r": r_jaw, "E_jitter_GeV": e_jit,
            "window_fixed_GeV": a.window_GeV, "gap_mm": float(np.median(sc["gap"])), "cut_GeV": cut,
            "slice_edges_GeV": edges, "E_ref_GeV": st["response"]["E_ref_GeV"], "Q0D_B": scans[0]["meta"]["Q0D_B"],
-           "bc20_efb": scans[0]["meta"]["bc20_efb"],
+           "bc20_efb": scans[0]["meta"]["bc20_efb"], "sext_bact": scans[0]["meta"]["sext_bact"],
            "transmission": float(np.median([s["meta"]["transmission"] for s in scans]))}
     ref["trend"] = trend_fit(sc, cut)
     W = windows(ref, sc)

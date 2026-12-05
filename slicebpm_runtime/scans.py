@@ -6,7 +6,8 @@ from pathlib import Path
 
 import numpy as np
 
-from .config import CH, MIN_SHOTS, SCAN_ROOT, TRANS_DROP
+from .config import AXES, CH, MIN_SHOTS, SCAN_ROOT, TRANS_DROP, TYPED_TOL_MM
+from .pvs import GUI_PV
 from .util import die, norm_state, now_iso, parse_time, sha, text
 
 try:
@@ -67,6 +68,40 @@ def analyzed_rows(raw_e, raw_q, e, q):
     return np.array(idx, int)
 
 
+def _number(v):
+    try:
+        v = float(v)
+    except (TypeError, ValueError):                  # pySliceBPM writes 'None' for a PV that did not answer
+        return None
+    return v if np.isfinite(v) else None
+
+
+def recorded_settings(ms):
+    """The sextupole settings pySliceBPM records with each scan since 12-04 (machine_state, read at the end of the
+    sweep): the 8 mover setpoints {axis: mm} and the 4 strengths' readbacks {supply: kG}; None when absent."""
+    sp = {a: _number(ms.get(f"sext_mover:{GUI_PV[a]}")) for a in AXES}
+    bact = {k.split(":", 1)[1]: _number(v) for k, v in ms.items() if k.startswith("sext_bact:")}
+    return ({a: v for a, v in sp.items() if v is not None} or None,
+            {k: v for k, v in bact.items() if v is not None} or None)
+
+
+def check_setpoints(meta, expected, what):
+    """Refuse a scan whose recorded mover setpoints differ from expected by more than TYPED_TOL_MM: taken before the
+    move table was typed, a pair file out of place, or a mover moved by hand. A scan that records none (pySliceBPM
+    before 12-04) is noted, not checked."""
+    rec = meta.get("setpoints")
+    name = Path(meta["file"]).name
+    if not rec:
+        print(f"  NOTE: {name} records no mover setpoints (pySliceBPM before 12-04): not checked")
+        return
+    bad = {a: (v, expected[a]) for a, v in rec.items() if abs(v - expected[a]) > TYPED_TOL_MM}
+    if bad:
+        die(f"{name} was taken with mover setpoints other than {what}: "
+            + ", ".join(f"{a} {r:+.3f} mm in the scan, {e:+.3f} expected" for a, (r, e) in bad.items())
+            + " (a scan from before the table was typed? a file out of place? a mover moved by hand: sync). "
+            "Nothing was saved.")
+
+
 def read_scan(path):
     """Valid shots of one pySliceBPM scan: energy (GeV), charge weight (TMIT 2445), x / y at 3156 / 3218 (um), jaw; the
     file's transport matrix (BPM 3156 -> 3218) and z_target (m) for the IP offsets (None / NaN if absent)."""
@@ -96,7 +131,9 @@ def read_scan(path):
         except (TypeError, ValueError):                                 # neither a number: no IP offsets; the scan reads
             z_target = np.nan
         t0 = float(raw.parent.attrs.get("t_start", np.nan)) if "raw" in f else np.nan
+        setpoints, sext_bact = recorded_settings(ms)
         meta = {"file": str(path.resolve()), "timestamp": text(f.attrs.get("timestamp", "")), "sha": sha(path),
+                "setpoints": setpoints, "sext_bact": sext_bact,
                 "Q0D_B": q0d, "Q0D_source": text(f.attrs.get("Q0D_source", "")),
                 "bc20_efb": norm_state(ms.get("bc20_efb", "")), "n_shots": int(len(e)), "t_start": t0}
     if not np.isfinite(q0d):
@@ -173,6 +210,11 @@ def check_against_ref(st, sc):
         die(f"{m['file']}: Q0D {m['Q0D_B']} differs from the reference's {ref['Q0D_B']}: take a new reference (ref)")
     if m["bc20_efb"] != ref["bc20_efb"]:
         die(f"{m['file']}: BC20 energy feedback state {m['bc20_efb']!r} differs from the reference's {ref['bc20_efb']!r}")
+    for k, v in (ref.get("sext_bact") or {}).items():
+        now = (m.get("sext_bact") or {}).get(k)
+        if now is not None and abs(now - v) > 1e-3 * abs(v):
+            die(f"{m['file']}: sextupole supply {k} reads {now:.1f}, the reference's {v:.1f}: the model columns no "
+                "longer apply; take a new reference (ref) after deciding with Ryan")
     gap = float(np.median(sc["gap"]))
     if abs(gap - ref["gap_mm"]) > 0.03:
         die(f"{m['file']}: median jaw gap {gap:.3f} mm differs from the reference's {ref['gap_mm']:.3f}: "
