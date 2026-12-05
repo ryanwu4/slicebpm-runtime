@@ -38,3 +38,8 @@ SPACING_SENS = {"D1203_E_B10_2": {
                           "S2ER_y": 1.07, "S1ER_x": -7.12, "S1ER_y": 1.68},
     "drive_sz_um_per_mm": {"S1EL_x": -1.74, "S1EL_y": -0.31, "S2EL_x": 7.57, "S2EL_y": -0.15, "S2ER_x": 6.13,
                            "S2ER_y": 0.09, "S1ER_x": -1.25, "S1ER_y": 0.28}}}
+
+# `machine`: the 12-03 fit point's PVs against their values now (on demand; prints only)
+FIT_POINT_FILE = "response/fit_point_pvs_D1203.json"   # made by xtcav-gpsr-tuning scripts/stageG_d1203_fit_point_pvs.py
+BEAM_READS = 20              # beam PVs (BSA, at beam rate): the median of this many reads ...
+BEAM_READ_PAUSE_S = 0.25     # ... this far apart (5 s at the 5 Hz of 12-03)

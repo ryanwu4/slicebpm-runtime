@@ -33,7 +33,7 @@ def test_version_is_the_code_hash():
 
 def test_help_lists_the_commands():
     out = tool("--help")
-    assert all(c in out for c in ("init", "ref", "pair", "step", "applied", "sync", "status", "version"))
+    assert all(c in out for c in ("init", "ref", "pair", "step", "applied", "sync", "status", "machine", "version"))
 
 
 def test_init_refuses_an_existing_block(work):

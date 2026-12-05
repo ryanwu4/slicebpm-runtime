@@ -4,11 +4,12 @@ import sys
 
 from . import __doc__ as PACKAGE_DOC
 from . import code_sha256
+from .cmd_machine import cmd_machine
 from .cmd_pair import cmd_pair
 from .cmd_record import cmd_applied, cmd_status, cmd_sync
 from .cmd_setup import cmd_init, cmd_ref
 from .cmd_step import cmd_step
-from .config import CH, POT_TOL_MM
+from .config import BEAM_READS, CH, FIT_POINT_FILE, POT_TOL_MM
 from .util import die
 
 
@@ -74,6 +75,11 @@ def main():
     p.add_argument("--read-pvs", action="store_true")
     p = sub.add_parser("status")
     p.add_argument("--work", required=True)
+    p = sub.add_parser("machine", help="the 12-03 fit point's PVs read now against their 12-03 values (prints only)")
+    p.add_argument("--reference", default=FIT_POINT_FILE, help="the fit point's PVs (run from the repo root)")
+    p.add_argument("--reads", type=int, default=BEAM_READS, help="beam PVs: the median of this many reads, 0.25 s apart")
+    p.add_argument("--all", action="store_true", help="print every PV, not only the flagged ones")
+    p.add_argument("--work", help="also log the values in this block's log.jsonl")
     sub.add_parser("version")
     a = ap.parse_args()
     if a.cmd is None:
@@ -85,4 +91,4 @@ def main():
     if getattr(a, "read_pvs", False) and getattr(a, "setpoints", None):
         die("--read-pvs and --setpoints: give one of them")
     {"init": cmd_init, "ref": cmd_ref, "pair": cmd_pair, "step": cmd_step, "applied": cmd_applied, "sync": cmd_sync,
-     "status": cmd_status}[a.cmd](a)
+     "status": cmd_status, "machine": cmd_machine}[a.cmd](a)

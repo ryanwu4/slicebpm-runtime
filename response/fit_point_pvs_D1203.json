@@ -1,0 +1,778 @@
+{
+ "schema": "fit_point_pvs/1",
+ "fit": "D1203 (energy-budget L2 fit of 12-03)",
+ "records": "2026-12-03_S5 14:00:00-22:50:00, valid steps",
+ "n_steps": 720,
+ "rule": "flag when |value - median| > tol = max(0.1 % of the median, its 5-95 % spread over steps); sentinels (<= -9999, -800) are no reading",
+ "made_by": "xtcav-gpsr-tuning scripts/stageG_d1203_fit_point_pvs.py",
+ "pvs": {
+  "ACCL:LI10:31:W0C6:FAST_AACTBR": {
+   "group": "beam",
+   "median": 0.6939442455768585,
+   "tol": 0.0006939442455768585,
+   "n": 720
+  },
+  "ACCL:LI10:31:W0C6:FAST_PACTBR": {
+   "group": "beam",
+   "median": 19.981035397955303,
+   "tol": 0.06277797620888137,
+   "n": 720
+  },
+  "ACCL:LI10:41:W0C0:FAST_AACTBR": {
+   "group": "beam",
+   "median": 0.607331246137619,
+   "tol": 0.0012286260724068132,
+   "n": 720
+  },
+  "ACCL:LI10:41:W0C0:FAST_PACTBR": {
+   "group": "beam",
+   "median": -10.06894363857503,
+   "tol": 0.23560558249493369,
+   "n": 720
+  },
+  "ACCL:LI10:81:W0C0:FAST_AACTBR": {
+   "group": "beam",
+   "median": 0.7884695529937744,
+   "tol": 0.0007884695529937744,
+   "n": 720
+  },
+  "ACCL:LI10:81:W0C0:FAST_PACTBR": {
+   "group": "beam",
+   "median": -4.098113502007649e-05,
+   "tol": 0.039126994792511915,
+   "n": 720
+  },
+  "BPMS:LI11:333:XBR": {
+   "group": "beam",
+   "median": -0.013684190809726715,
+   "tol": 0.08398503623902794,
+   "n": 720
+  },
+  "BPMS:LI14:801:XBR": {
+   "group": "beam",
+   "median": -0.017696142196655273,
+   "tol": 0.45733692348003385,
+   "n": 720
+  },
+  "BPMS:LI20:2445:XBR": {
+   "group": "beam",
+   "median": -0.080498106777668,
+   "tol": 0.11066442504525179,
+   "n": 720
+  },
+  "BPMS:LI20:3156:XBR": {
+   "group": "beam",
+   "median": 0.07488163560628891,
+   "tol": 0.17844749391078946,
+   "n": 720
+  },
+  "BPMS:LI20:3156:YBR": {
+   "group": "beam",
+   "median": 0.009562157094478607,
+   "tol": 0.041112478077411585,
+   "n": 720
+  },
+  "BPMS:LI20:3218:XBR": {
+   "group": "beam",
+   "median": -0.10486143827438354,
+   "tol": 0.181797361373901,
+   "n": 720
+  },
+  "BPMS:LI20:3218:YBR": {
+   "group": "beam",
+   "median": 0.0551472008228302,
+   "tol": 0.06842766106128692,
+   "n": 720
+  },
+  "BPMS:LI20:3265:XBR": {
+   "group": "beam",
+   "median": -0.17096206545829773,
+   "tol": 0.23331655263900747,
+   "n": 720
+  },
+  "BPMS:LI20:3265:YBR": {
+   "group": "beam",
+   "median": 0.1768294796347618,
+   "tol": 0.07513233646750447,
+   "n": 720
+  },
+  "BPMS:LI20:3315:XBR": {
+   "group": "beam",
+   "median": -0.3011685907840729,
+   "tol": 0.1392790749669075,
+   "n": 720
+  },
+  "BPMS:LI20:3315:YBR": {
+   "group": "beam",
+   "median": 0.17641952633857727,
+   "tol": 0.1301687180995941,
+   "n": 720
+  },
+  "COLL:LI20:2085:GETCENTER": {
+   "group": "slow",
+   "median": -0.0007870000000000932,
+   "tol": 7.870000000000932e-07,
+   "n": 720
+  },
+  "COLL:LI20:2085:GETGAP": {
+   "group": "slow",
+   "median": 5.995366000000001,
+   "tol": 0.005995366000000001,
+   "n": 720
+  },
+  "IRIS:LT10:330:MOTR_ANGLE": {
+   "group": "slow",
+   "median": 1.0,
+   "tol": 0.001,
+   "n": 720
+  },
+  "KLYS:LI10:31:FB:FAST_AACTBR": {
+   "group": "beam",
+   "median": 31.67368984222412,
+   "tol": 0.4340693950653076,
+   "n": 720
+  },
+  "KLYS:LI10:31:FB:FAST_PACTBR": {
+   "group": "beam",
+   "median": 10.691091055919506,
+   "tol": 5.9620050198955346,
+   "n": 720
+  },
+  "KLYS:LI10:31:PDES": {
+   "group": "beam",
+   "median": 24.97,
+   "tol": 0.02497,
+   "n": 720
+  },
+  "KLYS:LI10:41:FB:FAST_AACTBR": {
+   "group": "beam",
+   "median": 45.35368633270264,
+   "tol": 0.5734898567199735,
+   "n": 720
+  },
+  "KLYS:LI10:41:FB:FAST_PACTBR": {
+   "group": "beam",
+   "median": -51.09920137916227,
+   "tol": 4.570076841579869,
+   "n": 720
+  },
+  "KLYS:LI10:41:PDES": {
+   "group": "beam",
+   "median": -43.71,
+   "tol": 0.04371,
+   "n": 720
+  },
+  "KLYS:LI10:81:FB:FAST_AACTBR": {
+   "group": "beam",
+   "median": 20.292325973510742,
+   "tol": 0.15819053649902415,
+   "n": 720
+  },
+  "KLYS:LI10:81:FB:FAST_PACTBR": {
+   "group": "beam",
+   "median": 20.81234113693214,
+   "tol": 3.2986779379622817,
+   "n": 720
+  },
+  "LASR:LT10:930:PWR": {
+   "group": "beam",
+   "median": 65.29998779296875,
+   "tol": 1.2363910675048828,
+   "n": 720
+  },
+  "LHDL:HT10:310:LHDL_MOTR": {
+   "group": "slow",
+   "median": 63.583333333333165,
+   "tol": 0.06358333333333317,
+   "n": 720
+  },
+  "LI11:KLYS:41:AMPL": {
+   "group": "slow",
+   "median": 55.76171875,
+   "tol": 0.2685546875,
+   "n": 720
+  },
+  "LI11:KLYS:41:PHAS": {
+   "group": "slow",
+   "median": 0.34398654103279114,
+   "tol": 1.323448330163955,
+   "n": 720
+  },
+  "LI11:KLYS:51:AMPL": {
+   "group": "slow",
+   "median": 55.615234375,
+   "tol": 0.146484375,
+   "n": 720
+  },
+  "LI11:KLYS:51:PHAS": {
+   "group": "slow",
+   "median": 0.8950502276420593,
+   "tol": 3.551155805587768,
+   "n": 720
+  },
+  "LI11:KLYS:61:AMPL": {
+   "group": "slow",
+   "median": 65.576171875,
+   "tol": 0.146484375,
+   "n": 720
+  },
+  "LI11:KLYS:61:PHAS": {
+   "group": "slow",
+   "median": 0.35861971974372864,
+   "tol": 1.8276399493217466,
+   "n": 720
+  },
+  "LI11:KLYS:71:AMPL": {
+   "group": "slow",
+   "median": 60.0830078125,
+   "tol": 0.147705078125,
+   "n": 720
+  },
+  "LI11:KLYS:71:PHAS": {
+   "group": "slow",
+   "median": 0.5869751572608948,
+   "tol": 1.8240175127983091,
+   "n": 720
+  },
+  "LI11:KLYS:81:AMPL": {
+   "group": "slow",
+   "median": 57.2265625,
+   "tol": 0.5126953125,
+   "n": 720
+  },
+  "LI11:KLYS:81:PHAS": {
+   "group": "slow",
+   "median": 0.33822062611579895,
+   "tol": 8.588502085208889,
+   "n": 720
+  },
+  "LI12:KLYS:11:AMPL": {
+   "group": "slow",
+   "median": 70.3857421875,
+   "tol": 0.4150390625,
+   "n": 720
+  },
+  "LI12:KLYS:11:PHAS": {
+   "group": "slow",
+   "median": 0.24787335097789764,
+   "tol": 1.718509352207184,
+   "n": 720
+  },
+  "LI12:KLYS:21:AMPL": {
+   "group": "slow",
+   "median": 53.173828125,
+   "tol": 0.29296875,
+   "n": 720
+  },
+  "LI12:KLYS:21:PHAS": {
+   "group": "slow",
+   "median": 0.35406503081321716,
+   "tol": 1.4331644833087922,
+   "n": 720
+  },
+  "LI12:KLYS:31:AMPL": {
+   "group": "slow",
+   "median": 63.4765625,
+   "tol": 0.146484375,
+   "n": 720
+  },
+  "LI12:KLYS:31:PHAS": {
+   "group": "slow",
+   "median": 0.27548226714134216,
+   "tol": 1.781953203678131,
+   "n": 720
+  },
+  "LI12:KLYS:41:AMPL": {
+   "group": "slow",
+   "median": 52.978515625,
+   "tol": 0.29296875,
+   "n": 720
+  },
+  "LI12:KLYS:41:PHAS": {
+   "group": "slow",
+   "median": 0.00035858154296875,
+   "tol": 1.8892049431800833,
+   "n": 720
+  },
+  "LI12:KLYS:51:AMPL": {
+   "group": "slow",
+   "median": 49.1455078125,
+   "tol": 0.294189453125,
+   "n": 720
+  },
+  "LI12:KLYS:51:PHAS": {
+   "group": "slow",
+   "median": -0.02578735537827015,
+   "tol": 1.6855256319046021,
+   "n": 719
+  },
+  "LI12:KLYS:61:PHAS": {
+   "group": "slow",
+   "median": 0.13879399001598358,
+   "tol": 1.5815631806850434,
+   "n": 719
+  },
+  "LI12:KLYS:81:AMPL": {
+   "group": "slow",
+   "median": 64.9169921875,
+   "tol": 0.2197265625,
+   "n": 720
+  },
+  "LI12:KLYS:81:PHAS": {
+   "group": "slow",
+   "median": 0.13137058913707733,
+   "tol": 2.271814680099487,
+   "n": 720
+  },
+  "LI13:KLYS:11:AMPL": {
+   "group": "slow",
+   "median": 71.6064453125,
+   "tol": 0.5615234375,
+   "n": 720
+  },
+  "LI13:KLYS:11:PHAS": {
+   "group": "slow",
+   "median": 0.39767077565193176,
+   "tol": 1.281908741593361,
+   "n": 720
+  },
+  "LI13:KLYS:21:AMPL": {
+   "group": "slow",
+   "median": 52.490234375,
+   "tol": 0.1220703125,
+   "n": 720
+  },
+  "LI13:KLYS:21:PHAS": {
+   "group": "slow",
+   "median": 0.29565438628196716,
+   "tol": 1.4413791418075559,
+   "n": 720
+  },
+  "LI13:KLYS:31:AMPL": {
+   "group": "slow",
+   "median": 65.4296875,
+   "tol": 0.7568359375,
+   "n": 720
+  },
+  "LI13:KLYS:31:PHAS": {
+   "group": "slow",
+   "median": 0.2544002830982208,
+   "tol": 2.662002515792847,
+   "n": 719
+  },
+  "LI13:KLYS:41:AMPL": {
+   "group": "slow",
+   "median": 59.619140625,
+   "tol": 0.0732421875,
+   "n": 720
+  },
+  "LI13:KLYS:41:PHAS": {
+   "group": "slow",
+   "median": 0.010145190171897411,
+   "tol": 1.7244571536779394,
+   "n": 720
+  },
+  "LI13:KLYS:51:AMPL": {
+   "group": "slow",
+   "median": 58.49609375,
+   "tol": 0.1220703125,
+   "n": 720
+  },
+  "LI13:KLYS:51:PHAS": {
+   "group": "slow",
+   "median": 0.5125963091850281,
+   "tol": 1.7424618467688557,
+   "n": 720
+  },
+  "LI13:KLYS:61:AMPL": {
+   "group": "slow",
+   "median": 65.673828125,
+   "tol": 0.7080078125,
+   "n": 720
+  },
+  "LI13:KLYS:61:PHAS": {
+   "group": "slow",
+   "median": 0.008178713731467724,
+   "tol": 2.0226651787757874,
+   "n": 720
+  },
+  "LI13:KLYS:71:AMPL": {
+   "group": "slow",
+   "median": 58.447265625,
+   "tol": 0.732421875,
+   "n": 720
+  },
+  "LI13:KLYS:71:PHAS": {
+   "group": "slow",
+   "median": 0.07074356824159622,
+   "tol": 1.8370588183403016,
+   "n": 720
+  },
+  "LI13:KLYS:81:AMPL": {
+   "group": "slow",
+   "median": 62.6953125,
+   "tol": 0.3173828125,
+   "n": 720
+  },
+  "LI13:KLYS:81:PHAS": {
+   "group": "slow",
+   "median": 0.49086764454841614,
+   "tol": 1.6565263345837593,
+   "n": 720
+  },
+  "LI14:KLYS:11:AMPL": {
+   "group": "slow",
+   "median": 54.9560546875,
+   "tol": 0.3662109375,
+   "n": 720
+  },
+  "LI14:KLYS:11:PHAS": {
+   "group": "slow",
+   "median": 0.12753869593143463,
+   "tol": 1.9266791582107543,
+   "n": 720
+  },
+  "LI14:KLYS:21:AMPL": {
+   "group": "slow",
+   "median": 63.28125,
+   "tol": 0.5126953125,
+   "n": 720
+  },
+  "LI14:KLYS:21:PHAS": {
+   "group": "slow",
+   "median": 0.1367187649011612,
+   "tol": 3.167320489883423,
+   "n": 720
+  },
+  "LI14:KLYS:31:AMPL": {
+   "group": "slow",
+   "median": 68.701171875,
+   "tol": 0.0732421875,
+   "n": 720
+  },
+  "LI14:KLYS:31:PHAS": {
+   "group": "slow",
+   "median": 0.14686588943004608,
+   "tol": 2.8887359142303466,
+   "n": 720
+  },
+  "LI14:KLYS:61:AMPL": {
+   "group": "slow",
+   "median": 66.50390625,
+   "tol": 0.06650390625,
+   "n": 720
+  },
+  "LI14:KLYS:61:PHAS": {
+   "group": "slow",
+   "median": 0.12757878005504608,
+   "tol": 2.6088887810707098,
+   "n": 719
+  },
+  "LI20:LGPS:1910:BACT": {
+   "group": "magnets",
+   "median": 120.79908752441406,
+   "tol": 0.12079908752441407,
+   "n": 720
+  },
+  "LI20:LGPS:2145:BACT": {
+   "group": "magnets",
+   "median": 683.7630004882812,
+   "tol": 0.6837630004882813,
+   "n": 720
+  },
+  "LI20:LGPS:2165:BACT": {
+   "group": "magnets",
+   "median": -3715.382080078125,
+   "tol": 3.715382080078125,
+   "n": 720
+  },
+  "LI20:LGPS:2195:BACT": {
+   "group": "magnets",
+   "median": -1150.0203857421875,
+   "tol": 1.1500203857421876,
+   "n": 720
+  },
+  "LI20:LGPS:2275:BACT": {
+   "group": "magnets",
+   "median": -1149.9920654296875,
+   "tol": 1.1499920654296876,
+   "n": 720
+  },
+  "LI20:LGPS:2335:BACT": {
+   "group": "magnets",
+   "median": -3487.349853515625,
+   "tol": 3.487349853515625,
+   "n": 720
+  },
+  "LI20:LGPS:2365:BACT": {
+   "group": "magnets",
+   "median": 984.5716552734375,
+   "tol": 0.9845716552734375,
+   "n": 720
+  },
+  "LI20:LGPS:3011:BACT": {
+   "group": "magnets",
+   "median": -71.79771423339844,
+   "tol": 0.07179771423339844,
+   "n": 720
+  },
+  "LI20:LGPS:3031:BACT": {
+   "group": "magnets",
+   "median": 133.62762451171875,
+   "tol": 0.13362762451171875,
+   "n": 720
+  },
+  "LI20:LGPS:3091:BACT": {
+   "group": "magnets",
+   "median": -115.82466888427734,
+   "tol": 0.11582466888427735,
+   "n": 720
+  },
+  "LI20:LGPS:3141:BACT": {
+   "group": "magnets",
+   "median": -115.82459259033203,
+   "tol": 0.11582459259033204,
+   "n": 720
+  },
+  "LI20:LGPS:3151:BACT": {
+   "group": "magnets",
+   "median": 106.6209602355957,
+   "tol": 0.8905311584472599,
+   "n": 720
+  },
+  "LI20:LGPS:3204:BACT": {
+   "group": "magnets",
+   "median": -234.65921020507812,
+   "tol": 0.23465921020507813,
+   "n": 720
+  },
+  "LI20:LGPS:3261:BACT": {
+   "group": "magnets",
+   "median": 180.69200134277344,
+   "tol": 0.18069200134277344,
+   "n": 720
+  },
+  "LI20:LGPS:3311:BACT": {
+   "group": "magnets",
+   "median": -87.07122039794922,
+   "tol": 0.08707122039794922,
+   "n": 720
+  },
+  "LI20:LGPS:3330:BACT": {
+   "group": "magnets",
+   "median": 10.000652313232422,
+   "tol": 0.010000652313232421,
+   "n": 720
+  },
+  "LI20:XCOR:3026:BACT": {
+   "group": "magnets",
+   "median": 0.0014833476743660867,
+   "tol": 6.045453483238903e-06,
+   "n": 720
+  },
+  "LI20:XCOR:3086:BACT": {
+   "group": "magnets",
+   "median": 0.0438537523150444,
+   "tol": 4.38537523150444e-05,
+   "n": 720
+  },
+  "LI20:YCOR:3017:BACT": {
+   "group": "magnets",
+   "median": 0.018612438812851906,
+   "tol": 1.8612438812851907e-05,
+   "n": 720
+  },
+  "LI20:YCOR:3057:BACT": {
+   "group": "magnets",
+   "median": 0.02215045690536499,
+   "tol": 2.215045690536499e-05,
+   "n": 720
+  },
+  "PMTR:HT10:950:PWR": {
+   "group": "beam",
+   "median": 0.11402130126953125,
+   "tol": 1.5856360626220702,
+   "n": 720
+  },
+  "QUAD:LI19:851:BACT": {
+   "group": "magnets",
+   "median": -63.934541974472396,
+   "tol": 0.0639345419744724,
+   "n": 720
+  },
+  "QUAD:LI19:871:BACT": {
+   "group": "magnets",
+   "median": 44.999686142956534,
+   "tol": 0.04499968614295653,
+   "n": 720
+  },
+  "SIOC:SYS1:ML00:AO501": {
+   "group": "slow",
+   "median": 0.98,
+   "tol": 0.00098,
+   "n": 720
+  },
+  "SIOC:SYS1:ML00:AO503": {
+   "group": "slow",
+   "median": 1.0069553493890173,
+   "tol": 0.007178904888124449,
+   "n": 720
+  },
+  "SIOC:SYS1:ML00:AO506": {
+   "group": "slow",
+   "median": 0.2,
+   "tol": 0.0002,
+   "n": 720
+  },
+  "SIOC:SYS1:ML00:AO508": {
+   "group": "slow",
+   "median": 0.18961738612306706,
+   "tol": 0.00018961738612306706,
+   "n": 720
+  },
+  "SIOC:SYS1:ML00:AO516": {
+   "group": "slow",
+   "median": 0.64,
+   "tol": 0.00064,
+   "n": 720
+  },
+  "SIOC:SYS1:ML00:AO518": {
+   "group": "slow",
+   "median": 0.6191698536356951,
+   "tol": 0.0020253446753151216,
+   "n": 720
+  },
+  "SIOC:SYS1:ML00:AO521": {
+   "group": "slow",
+   "median": -0.77,
+   "tol": 0.0007700000000000001,
+   "n": 720
+  },
+  "SIOC:SYS1:ML00:AO523": {
+   "group": "slow",
+   "median": -0.7653858327309416,
+   "tol": 0.0007653858327309416,
+   "n": 720
+  },
+  "SIOC:SYS1:ML00:AO551": {
+   "group": "slow",
+   "median": 0.6,
+   "tol": 0.0006,
+   "n": 720
+  },
+  "SIOC:SYS1:ML00:AO553": {
+   "group": "slow",
+   "median": 0.5704941733369906,
+   "tol": 0.0005704941733369907,
+   "n": 720
+  },
+  "SIOC:SYS1:ML00:AO556": {
+   "group": "slow",
+   "median": -1.0,
+   "tol": 0.001,
+   "n": 720
+  },
+  "SIOC:SYS1:ML00:AO558": {
+   "group": "slow",
+   "median": -0.9855175318266459,
+   "tol": 0.0009855175318266459,
+   "n": 720
+  },
+  "SIOC:SYS1:ML00:AO566": {
+   "group": "slow",
+   "median": -0.5,
+   "tol": 0.0005,
+   "n": 720
+  },
+  "SIOC:SYS1:ML00:AO568": {
+   "group": "slow",
+   "median": -0.5183343052630851,
+   "tol": 0.0005183343052630851,
+   "n": 720
+  },
+  "SIOC:SYS1:ML00:AO571": {
+   "group": "slow",
+   "median": -0.5,
+   "tol": 0.0005,
+   "n": 720
+  },
+  "SIOC:SYS1:ML00:AO573": {
+   "group": "slow",
+   "median": -0.4957844447013603,
+   "tol": 0.0004957844447013604,
+   "n": 720
+  },
+  "TORO:IN10:591:TMITBR": {
+   "group": "beam",
+   "median": 10188609942.391994,
+   "tol": 130451735.09023094,
+   "n": 720
+  },
+  "TORO:LI11:360:TMITBR": {
+   "group": "beam",
+   "median": 10212259370.006287,
+   "tol": 566784253.7859535,
+   "n": 720
+  },
+  "TORO:LI20:2040:TMITBR": {
+   "group": "beam",
+   "median": 10119978907.194387,
+   "tol": 541844701.2414875,
+   "n": 720
+  },
+  "TORO:LI20:2452:TMITBR": {
+   "group": "beam",
+   "median": 9738214255.055101,
+   "tol": 652974821.2154026,
+   "n": 720
+  },
+  "TORO:LI20:3163:TMITBR": {
+   "group": "beam",
+   "median": 2635348504.8358774,
+   "tol": 329022581.792511,
+   "n": 720
+  },
+  "WATR:IN10:1:RFG_CHW_TMP": {
+   "group": "slow",
+   "median": 75.22545623779297,
+   "tol": 0.16321945190429688,
+   "n": 720
+  },
+  "WATR:IN10:1:RFG_HX_TMP": {
+   "group": "slow",
+   "median": 93.06000518798828,
+   "tol": 0.09306000518798828,
+   "n": 720
+  },
+  "WATR:IN10:1:RFG_SUP_TMP": {
+   "group": "slow",
+   "median": 95.8241195678711,
+   "tol": 0.0958241195678711,
+   "n": 720
+  },
+  "WPLT:HT10:100:WPB_ANGLE": {
+   "group": "slow",
+   "median": 5.0,
+   "tol": 0.005,
+   "n": 720
+  },
+  "WPLT:HT10:150:WPA_ANGLE": {
+   "group": "slow",
+   "median": 60.0,
+   "tol": 0.06,
+   "n": 720
+  },
+  "WPLT:HT10:950:VHC_ANGLE": {
+   "group": "slow",
+   "median": 51.5,
+   "tol": 0.051500000000000004,
+   "n": 720
+  },
+  "WPLT:LT10:150:WP_ANGLE": {
+   "group": "slow",
+   "median": 37.386701787811646,
+   "tol": 0.5466714684482739,
+   "n": 720
+  }
+ }
+}
