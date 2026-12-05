@@ -6,7 +6,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .config import AXES, CH, MIN_SHOTS, SCAN_ROOT, TRANS_DROP, TYPED_TOL_MM
+from .config import AXES, CH, GAP_NOTE_MM, GAP_SET_TOL_MM, MIN_SHOTS, SCAN_ROOT, TRANS_DROP, TYPED_TOL_MM
 from .pvs import GUI_PV
 from .util import die, norm_state, now_iso, parse_time, sha, text
 
@@ -89,6 +89,20 @@ def recorded_settings(ms):
             {k: v for k, v in bact.items() if v is not None} or None)
 
 
+def gap_set(ms):
+    """The jaw gap pySliceBPM set for a scan (mm): right - left jaw setpoint in its machine_state; None if absent."""
+    left, right = _number(ms.get("left_jaw_set")), _number(ms.get("right_jaw_set"))
+    return None if left is None or right is None else right - left
+
+
+def gap_set_of_file(path):
+    """gap_set of a scan file; None if the file or its record is missing."""
+    if h5py is None or not Path(path).is_file():
+        return None
+    with h5py.File(path, "r") as f:
+        return gap_set(dict(f["machine_state"].attrs) if "machine_state" in f else {})
+
+
 def check_setpoints(meta, expected, what):
     """Refuse a scan whose recorded mover setpoints differ from expected by more than TYPED_TOL_MM: taken before the
     move table was typed, a pair file out of place, or a mover moved by hand. A scan that records none (the pySliceBPM
@@ -140,7 +154,8 @@ def read_scan(path):
         meta = {"file": str(path.resolve()), "timestamp": text(f.attrs.get("timestamp", "")), "sha": sha(path),
                 "setpoints": setpoints, "sext_bact": sext_bact,
                 "Q0D_B": q0d, "Q0D_source": text(f.attrs.get("Q0D_source", "")),
-                "bc20_efb": norm_state(ms.get("bc20_efb", "")), "n_shots": int(len(e)), "t_start": t0}
+                "bc20_efb": norm_state(ms.get("bc20_efb", "")), "n_shots": int(len(e)), "t_start": t0,
+                "gap_set_mm": gap_set(ms)}
     if not np.isfinite(q0d):
         die(f"{path}: no Q0D_B attribute (the Q0D check needs it)")
     n = min(len(v) for v in cols.values())                              # as pySliceBPM: the shortest raw array
@@ -220,7 +235,20 @@ def check_against_ref(st, sc):
         if now is not None and abs(now - v) > 1e-3 * abs(v):
             die(f"{m['file']}: sextupole supply {k} reads {now:.1f}, the reference's {v:.1f}: the model columns no "
                 "longer apply; take a new reference (ref) after deciding with Ryan")
+    # The jaw setting decides the window; the measured gap wanders on its own during the sweep (12-04: 0.15-0.27 mm
+    # at one 0.3 mm setting), so it is compared only when a scan records no setting.
     gap = float(np.median(sc["gap"]))
-    if abs(gap - ref["gap_mm"]) > 0.03:
+    set_ref = ref.get("gap_set_mm")
+    if set_ref is None and ref.get("files"):           # a reference made before this check: its first scan's record
+        set_ref = gap_set_of_file(ref["files"][0]["file"])
+    set_now = m.get("gap_set_mm")
+    if set_ref is not None and set_now is not None:
+        if abs(set_now - set_ref) > GAP_SET_TOL_MM:
+            die(f"{m['file']}: jaw gap set to {set_now:.3f} mm, the reference's {set_ref:.3f}: the jaw settings "
+                "changed; take a new reference (ref)")
+        if abs(gap - ref["gap_mm"]) > GAP_NOTE_MM:
+            print(f"  NOTE: {Path(m['file']).name}: measured median jaw gap {gap:.3f} mm (reference {ref['gap_mm']:.3f}) "
+                  f"at the same setting ({set_now:.3f} mm): the jaws' gap wanders during the sweep; not refused")
+    elif abs(gap - ref["gap_mm"]) > 0.03:
         die(f"{m['file']}: median jaw gap {gap:.3f} mm differs from the reference's {ref['gap_mm']:.3f}: "
             "take a new reference (ref)")
