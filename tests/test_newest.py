@@ -16,6 +16,8 @@ def root(tmp_path):
     for day, names in (("2026/2026-12/2026-12-04", ["pySliceBPM_00007_cont_2026-12-04-235530.h5",
                                                     "pySliceBPM_00006_cont_2026-12-04-235010.h5", "notes.txt"]),
                        ("2026/2026-12/2026-12-05", ["pySliceBPM_00008_cont_2026-12-05-000520.h5",
+                                                    "pySliceBPM_00009_step_2026-12-05-000700.h5",
+                                                    "SextCal_movers_2026-12-05-000710_fit.json",
                                                     "pySliceBPM_summary.h5"])):
         (tmp_path / day).mkdir(parents=True)
         for n in names:
@@ -29,6 +31,14 @@ def test_newest_in_the_order_taken_across_midnight(root, capsys):
                                      "pySliceBPM_00008_cont_2026-12-05-000520.h5"]
     out = capsys.readouterr().out
     assert "00007" in out and "(saved 14.5 min ago)" in out and "(saved 4.7 min ago)" in out
+
+
+def test_same_second_names_in_order(root):
+    """pySliceBPM adds -microseconds when two scans would share a name: both found, in the order saved."""
+    day = root / "2026/2026-12/2026-12-05"
+    for us in ("000002", "500000"):
+        (day / f"pySliceBPM_0001{us[0]}_cont_2026-12-05-000900-{us}.h5").write_text("")
+    assert [p.name[-13:-3] for p in newest_scans(2, root, now=NOW)] == ["900-000002", "900-500000"]
 
 
 def test_too_few_scans_refused(root):

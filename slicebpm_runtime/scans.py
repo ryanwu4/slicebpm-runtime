@@ -14,7 +14,10 @@ try:
 except ImportError:                                  # facet-srv01's python3 has it (ACR anaconda python3_rhel7_env)
     h5py = None
 
-SCAN_NAME = re.compile(r"^pySliceBPM_.*_(\d{4}-\d{2}-\d{2}-\d{6})\.h5$")     # ..._cont_2026-12-03-105753.h5
+# pySliceBPM's continuous scans: pySliceBPM_00002_cont_2026-12-03-105753.h5, with -microseconds added when two would
+# share a name (slice_bpm._make_save_path); step scans (_step_) have another layout and are not read here
+SCAN_NAME = re.compile(r"^pySliceBPM_\d+_cont_(\d{4}-\d{2}-\d{2}-\d{6})(-\d{6})?\.h5$")
+NUM_PAR_TO_NC = 1.602e-10                            # pySliceBPM's TMIT -> nC (its analyzed/charge)
 
 
 def newest_scans(n, root=SCAN_ROOT, now=None):
@@ -27,7 +30,8 @@ def newest_scans(n, root=SCAN_ROOT, now=None):
         for p in (Path(root) / f"{day:%Y}" / f"{day:%Y-%m}" / f"{day:%Y-%m-%d}").glob("pySliceBPM_*.h5"):
             m = SCAN_NAME.match(p.name)
             if m:
-                found.append((datetime.strptime(m.group(1), "%Y-%m-%d-%H%M%S"), p))
+                t = datetime.strptime(m.group(1), "%Y-%m-%d-%H%M%S")
+                found.append((t.replace(microsecond=int((m.group(2) or "-0")[1:])), p))
     if len(found) < n:
         die(f"{len(found)} pySliceBPM file(s) under {root} for today and yesterday, not the {n} asked for")
     picked = sorted(found)[-n:]
@@ -48,6 +52,21 @@ def scan_time(m, st):
     return t.timestamp()
 
 
+def analyzed_rows(raw_e, raw_q, e, q):
+    """The raw shot of each row of analyzed/. pySliceBPM saves only the shots its filters keep under analyzed/ (in raw
+    order) and every shot under raw/, so the rows are a subsequence of the raw shots: matched in order on energy
+    (pySliceBPM's E0 + E_SLOPE x BPM 2445 x) and, when saved, charge (TMIT 2445). None if they do not line up."""
+    idx, i = [], 0
+    for j in range(len(e)):
+        while i < len(raw_e) and not (abs(raw_e[i] - e[j]) <= 1e-9 and (q is None or abs(raw_q[i] - q[j]) <= 1e-9 * abs(q[j]))):
+            i += 1
+        if i == len(raw_e):
+            return None
+        idx.append(i)
+        i += 1
+    return np.array(idx, int)
+
+
 def read_scan(path):
     """Valid shots of one pySliceBPM scan: energy (GeV), charge weight (TMIT 2445), x / y at 3156 / 3218 (um), jaw; the
     file's transport matrix (BPM 3156 -> 3218) and z_target (m) for the IP offsets (None / NaN if absent)."""
@@ -61,17 +80,20 @@ def read_scan(path):
             die(f"{path}: schema_version {f.attrs.get('schema_version')} (this reads 2)")
         try:
             raw = f["raw/bpm"]
-            cols = {k: np.asarray(raw[k][()], float) for k in ("TMIT_2445", "TMIT_3218", *CH.values())}
+            cols = {k: np.asarray(raw[k][()], float) for k in ("X_2445", "TMIT_2445", "TMIT_3218", *CH.values())}
             e = np.asarray(f["analyzed/energy"][()], float)
             jl, jr = np.asarray(f["analyzed/jaw_left"][()], float), np.asarray(f["analyzed/jaw_right"][()], float)
+            q_an = np.asarray(f["analyzed/charge"][()], float) if "charge" in f["analyzed"] else None
         except KeyError as exc:
             die(f"{path}: missing dataset {exc}")
+        e0, e_slope = float(f.attrs.get("E0_GeV", np.nan)), float(f.attrs.get("E_SLOPE_GeV_mm", np.nan))
         ms = dict(f["machine_state"].attrs) if "machine_state" in f else {}
         q0d = float(f.attrs.get("Q0D_B", np.nan))
         M = np.asarray(f["transport_matrix"][()], float) if "transport_matrix" in f else None    # BPM 3156 -> 3218
-        try:
-            z_target = float(text(f["config"].attrs.get("z_target", "nan"))) if "config" in f else np.nan
-        except (TypeError, ValueError):                                 # not a number: no IP offsets; the scan reads
+        cfg = dict(f["config"].attrs) if "config" in f else {}
+        try:                                                            # z_target may be a name ('IPWS1'); pySliceBPM
+            z_target = float(text(cfg.get("z_target_m", cfg.get("z_target", "nan"))))   # stores the number too
+        except (TypeError, ValueError):                                 # neither a number: no IP offsets; the scan reads
             z_target = np.nan
         t0 = float(raw.parent.attrs.get("t_start", np.nan)) if "raw" in f else np.nan
         meta = {"file": str(path.resolve()), "timestamp": text(f.attrs.get("timestamp", "")), "sha": sha(path),
@@ -79,6 +101,16 @@ def read_scan(path):
                 "bc20_efb": norm_state(ms.get("bc20_efb", "")), "n_shots": int(len(e)), "t_start": t0}
     if not np.isfinite(q0d):
         die(f"{path}: no Q0D_B attribute (the Q0D check needs it)")
+    n = min(len(v) for v in cols.values())                              # as pySliceBPM: the shortest raw array
+    cols = {k: v[:n] for k, v in cols.items()}
+    if np.isfinite(e0) and np.isfinite(e_slope):
+        rows = analyzed_rows(e0 + e_slope * cols["X_2445"], cols["TMIT_2445"] * NUM_PAR_TO_NC, e, q_an)
+        if rows is None:
+            die(f"{path}: the shots under analyzed/ do not line up with raw/ (energy, charge)")
+        cols = {k: v[rows] for k, v in cols.items()}
+        meta["n_dropped_by_pySliceBPM"] = int(n - len(rows))
+    elif len(e) != n:
+        die(f"{path}: analyzed/ has {len(e)} shots, raw/ {n}, and no E0_GeV / E_SLOPE_GeV_mm to line them up")
     q = cols["TMIT_2445"]
     ok = np.isfinite(e) & np.isfinite(jl) & np.isfinite(jr)
     for k in cols:

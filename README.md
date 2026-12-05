@@ -61,6 +61,12 @@ The model side stays in `xtcav-gpsr-tuning`, because it needs the surrogate:
 
 `latest_scan()` / `latest_scans(n)` take the newest pySliceBPM files from `/u1/facet/matlab/data/YYYY/YYYY-MM/YYYY-MM-DD/` and print each with its age, so the operator sees which files a call uses. A refused call prints `REFUSED:` and why.
 
+**Reading pySliceBPM's files** (checked against its code, Yiheng's `slicebpm2027_1204`, 12-04):
+- Only continuous scans (`pySliceBPM_NNNNN_cont_<date>-<time>[-microseconds].h5`) are picked up.
+- pySliceBPM saves every shot under `raw/` but only the shots its filters keep under `analyzed/`, in the same order. The reader lines the two up on each shot's energy (E0 + E_SLOPE × BPM 2445 x) and charge, and refuses a file where they do not line up.
+- `z_target` may be a name (`'IPWS1'`); the number is read from `z_target_m`.
+- A BPM offset set in pySliceBPM (e.g. its 1.35 mm on 3218 x) changes only its own `analyzed/` positions. The tool reads `raw/`, and its quantities (differences from the reference, drive − witness) do not depend on a constant offset.
+
 Type the moves, run `applied`, and only then take the next scan. A scan that started before the last `applied` or `sync` is refused, as is a scan already used.
 
 The step also compares what the scan shows with the change the last moves should make, and refuses below half of it. That only works when the predicted change is well above the noise (its error below 0.15). In the simulation, steps of about 100 µm never got there, so moves that were marked but never typed were not caught. For ordinary steps, the protection is the order: type, then `applied`, then scan. With `check_pvs=True`, a GUI that differs from the tool's setpoints is also refused.
