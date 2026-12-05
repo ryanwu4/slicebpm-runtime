@@ -141,11 +141,12 @@ Start Jupyter for the console in its own tmux session, from the repo, in the ACR
 
 ```
 tmux new -s rwu4-slicebpm
-cd ~/rwu4/slicebpm-runtime
-jupyter notebook --no-browser --ip=127.0.0.1 --port=18872 --port-retries=0
+cd ~/rwu4/slicebpm-runtime && export JUPYTER_TOKEN=$(openssl rand -hex 24) && echo "token: $JUPYTER_TOKEN" && jupyter notebook --no-browser --ip=127.0.0.1 --port=18872 --port-retries=0
 ```
 
-Then here: `../to_srv01/jupyter_tunnel_srv01.sh 18872`, and open `console.ipynb`. Its `check_env()` cell prints the code hash: compare it with `pixi run code-hash` here.
+The token is set by hand because Jupyter on facet-srv01 hides the one it makes (12-03). Ctrl-b d detaches; `tmux attach -t rwu4-slicebpm` returns.
+
+Then here: `../to_srv01/jupyter_tunnel_srv01.sh 18872`, and open `console.ipynb` with the token. From an OPI: `ssh -L 18872:localhost:18872` to facet-srv01, then `http://localhost:18872/?token=...`. Its `check_env()` cell prints the code hash: compare it with `pixi run code-hash` here.
 
 ## History
 
