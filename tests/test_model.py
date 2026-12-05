@@ -8,6 +8,7 @@ from slicebpm_runtime.measure import auto_cut, windows
 from slicebpm_runtime.model import (align_energy, gui_jacobian, model_bins, model_quantities, overlap_matrix,
                                     spacing_gui)
 from slicebpm_runtime.scans import read_scan
+from slicebpm_runtime.util import Refused
 
 
 def test_overlap_matrix_fractions():
@@ -55,7 +56,7 @@ def test_model_range_mismatch_refused(response, grid0, synthetic):
     sc, W = synthetic
     ref = {"E_ref_GeV": response["E_ref_GeV"], "shift_GeV": 0.5, "window_fixed_GeV": None,
            "jaw_GeV_per_mm": 0.08, "cut_GeV": 9.93, "slice_edges_GeV": [9.8, 9.9, 10.1]}
-    with pytest.raises(SystemExit, match="energy ranges"):
+    with pytest.raises(Refused, match="energy ranges"):
         model_quantities(grid0, ref, sc)
 
 

@@ -2,7 +2,7 @@
 
 Every line of the package's code (comments and string contents blanked) is checked against FORBIDDEN. PV names may
 appear only in pvs.py; pyepics only in machine.py, which may only caget; files may be opened or changed only in
-state.py (the work folder; init also makes the folder); scan files are opened read-only. The last tests check the
+state.py (the work folder, which init makes there); scan files are opened read-only. The last tests check the
 patterns themselves. This is a lint: it catches a write added by accident, not one disguised on purpose.
 """
 import io
@@ -21,14 +21,13 @@ FORBIDDEN = {
     r"\b(Device|Motor|PV)\(": "pyepics objects (their attribute assignment can write)",
     r"\bcaproto\b|\bp4p\b|\brpc\b": "Channel Access / PVAccess clients other than pyepics, AIDA-PVA calls",
     r"subprocess|os\.system|os\.popen": "shell commands (could run caput)",
-    r"__import__|importlib|\b(eval|exec|compile|setattr)\(|getattr\(\s*(epics|ca)\b":
+    r"__import__|importlib|(?<!\.)\b(eval|exec|compile|setattr)\(|getattr\(\s*(epics|ca)\b":
         "dynamic imports, code or attribute access (could reach a write the patterns miss)",
 }
 PV_NAME = r"[\"'][A-Z0-9_]+(:[A-Za-z0-9_]+){2,}"
 FILE_OPS = (r"\bopen\(|\bos\.(?!environ\b)|\bshutil\b|\bremove\("
             r"|\.(write_text|write_bytes|unlink|rename|rmdir|touch|symlink_to|chmod|mkdir)\(")
-FILE_OPS_ALLOWED = {"state.py": FILE_OPS,                    # the work folder: lock, state.json, log.jsonl
-                    "cmd_setup.py": r"\bwork\.mkdir\("}      # init makes the work folder
+FILE_OPS_ALLOWED = {"state.py": FILE_OPS}                    # the work folder: lock, state.json, log.jsonl
 
 
 def blank(text):
@@ -72,7 +71,8 @@ def test_pyepics_only_in_machine_and_only_caget():
     hits = [f"{f}:{i}" for f, i, _, c in lines() if f != "machine.py" and re.search(r"\bepics\b", c)]
     assert not hits, hits
     uses = [c for f, _, _, c in lines() if f == "machine.py" and re.search(r"\bepics\b", c)]
-    assert uses and not [c for c in uses if re.search(r"\bepics\b", re.sub(r"\bimport epics\b|\bepics\.caget\(", "", c))]
+    allowed = r"\bimport epics\b|\bepics\.caget\(|\bepics\.__version__\b"
+    assert uses and not [c for c in uses if re.search(r"\bepics\b", re.sub(allowed, "", c))]
 
 
 def test_files_opened_or_changed_only_in_the_work_folder_modules():
@@ -88,13 +88,15 @@ def test_scan_files_opened_read_only():
 
 @pytest.mark.parametrize("bad", ["epics.caput(pv, 1)", "pv.put(3)", "x.value = 2", "PV('A:B:C')",
                                  "subprocess.run(['caput'])", "from p4p.client.thread import Context",
-                                 "getattr(epics, 'caput')(pv, 1)", "__import__('epics')", "s = '#'; epics.caput(pv, 1)"])
+                                 "getattr(epics, 'caput')(pv, 1)", "__import__('epics')", "s = '#'; epics.caput(pv, 1)",
+                                 "exec(code)", "compile(src, 'f', 'exec')"])
 def test_patterns_catch_writes(bad):
     assert any(re.search(p, code(bad)) for p in FORBIDDEN)
 
 
 @pytest.mark.parametrize("ok", ["v = epics.caget(GUI_PV[a], timeout=3.0)", "if x.value == 2:", "output = 1",
-                                "print('pv.put is forbidden')", "print(f'{x:+.3f} put')  # caput"])
+                                "print('pv.put is forbidden')", "print(f'{x:+.3f} put')  # caput",
+                                "NAME = re.compile(r'^pySliceBPM_.*')"])
 def test_patterns_pass_reads(ok):
     assert not any(re.search(p, code(ok)) for p in FORBIDDEN)
 

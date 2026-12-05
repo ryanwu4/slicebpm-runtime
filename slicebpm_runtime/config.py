@@ -1,4 +1,8 @@
-"""The axes, the measured channels and every threshold the tool uses."""
+"""The axes, the measured channels, every threshold the tool uses, and where its files are."""
+from pathlib import Path
+
+REPO_DIR = Path(__file__).resolve().parents[1]
+SCAN_ROOT = "/u1/facet/matlab/data"   # pySliceBPM's files on facet-srv01, by day: YYYY/YYYY-MM/YYYY-MM-DD/
 
 AXES = ["S1EL_x", "S1EL_y", "S2EL_x", "S2EL_y", "S2ER_x", "S2ER_y", "S1ER_x", "S1ER_y"]
 MODEL_AXIS = {a: a.replace("_x", "_xOffset").replace("_y", "_yOffset") for a in AXES}
@@ -40,6 +44,6 @@ SPACING_SENS = {"D1203_E_B10_2": {
                            "S2ER_y": 0.09, "S1ER_x": -1.25, "S1ER_y": 0.28}}}
 
 # `machine`: the 12-03 fit point's PVs against their values now (on demand; prints only)
-FIT_POINT_FILE = "response/fit_point_pvs_D1203.json"   # made by xtcav-gpsr-tuning scripts/stageG_d1203_fit_point_pvs.py
+FIT_POINT_FILE = REPO_DIR / "response/fit_point_pvs_D1203.json"   # xtcav-gpsr-tuning scripts/stageG_d1203_fit_point_pvs.py
 BEAM_READS = 20              # beam PVs (BSA, at beam rate): the median of this many reads ...
 BEAM_READ_PAUSE_S = 0.25     # ... this far apart (5 s at the 5 Hz of 12-03)

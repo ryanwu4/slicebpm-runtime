@@ -10,16 +10,14 @@ from .machine import pot_report, read_pots, read_pvs
 from .measure import auto_cut, ip_offsets, ip_text, measured_quantities, text_profile, trend_fit, windows
 from .model import align_energy, model_quantities
 from .scans import read_scan, register_scans
-from .state import lock, log, parse_setpoints, save_state, load_state
+from .state import load_state, log, parse_setpoints, save_state
 from .util import die, now_iso, sha
 
 
 def cmd_init(a):
     work = Path(a.work).resolve()
-    work.mkdir(parents=True, exist_ok=True)
-    lk = lock(work, init=True)  # noqa: F841
     if (work / "state.json").exists() and not a.force:
-        die(f"{work}/state.json exists (a block in progress); use a new --work folder or --force")
+        die(f"{work}/state.json exists (a block in progress); use a new work folder, or force=True")
     resp = json.loads(Path(a.response).read_text())
     if resp.get("schema") != "slicebpm_response/1":
         die("not a slicebpm_response/1 file")
@@ -33,7 +31,7 @@ def cmd_init(a):
     sp = read_pvs() if a.read_pvs else parse_setpoints(a.setpoints)
     missing = [x for x in AXES if x not in sp]
     if missing:
-        die(f"setpoints missing for {' '.join(missing)} (give all 8, mm as in the GUI, or --read-pvs)")
+        die(f"setpoints missing for {' '.join(missing)} (give all 8, mm as in the GUI, or read_pvs=True)")
     pots = read_pots() if a.read_pvs else {}
     st = {"created": now_iso(), "work": str(work), "no_time_check": a.no_time_check,
           "pot_offset_start": {x: (pots[x] - sp[x]) if pots.get(x) is not None else None for x in AXES},
@@ -58,16 +56,15 @@ def cmd_init(a):
         big = [x for x in AXES if pots.get(x) is not None and abs(pots[x] - sp[x]) > POT_TOL_MM]
         if big:
             print(f"NOTE: pot - setpoint > {POT_TOL_MM * 1e3:.0f} um at init: {' '.join(big)} (a slipped pot, or a mover still "
-                  "moving: if moving, wait and init again with --force)")
+                  "moving: if moving, wait and init again with force=True)")
     if st["response"]["state"] not in SPACING_SENS:
         print(f"NOTE: no spacing sensitivity for response state {st['response']['state']}: no spacing prediction or hold")
 
 
 def cmd_ref(a):
-    lk = lock(a.work)  # noqa: F841
     st = load_state(a.work)
     if st["pending"] is not None and not st["pending"].get("applied"):
-        die("a move table is not marked: run applied (or applied --discard) first")
+        die("a move table is not marked: run applied() (or applied(discard=True)) first")
     scans = [read_scan(f) for f in a.files]
     for s in scans[1:]:
         if abs(s["meta"]["Q0D_B"] - scans[0]["meta"]["Q0D_B"]) > 1e-3 * abs(scans[0]["meta"]["Q0D_B"]):
@@ -83,7 +80,7 @@ def cmd_ref(a):
     r_jaw = float(np.corrcoef(sc["jaw"], sc["E"])[0, 1])
     e_jit = float(np.std(sc["E"] - np.polyval(c, sc["jaw"])))
     if abs(r_jaw) < 0.9 and a.window_GeV is None:
-        die(f"energy vs jaw position is not linear (r {r_jaw:+.3f}): give --window-GeV")
+        die(f"energy vs jaw position is not linear (r {r_jaw:+.3f}): give window_GeV")
     if a.cut_GeV is not None:
         cut, peak_ratio = a.cut_GeV, None
     else:
@@ -133,8 +130,8 @@ def cmd_ref(a):
     print(ip_text(ref["ip_witness_minus_drive"]))
     if poor and not (a.accept_poor_match or a.shift_MeV is not None):
         die("POOR MATCH between the model's charge profile and this scan (needs r >= 0.8, witness centres within 15 MeV, "
-            "model witness share >= 80 %): check the scan range, the cut and the re-anchor; --shift-MeV pins the shift, "
-            "--accept-poor-match keeps it (the model columns are then less trustworthy). Nothing was saved.")
+            "model witness share >= 80 %): check the scan range, the cut and the re-anchor; shift_MeV pins the shift, "
+            "accept_poor_match=True keeps it (the model columns are then less trustworthy). Nothing was saved.")
     rebuilt = []
     for x in AXES:                                   # columns follow the new slices: c x the new model column
         ax = st["axes"][x]

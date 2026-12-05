@@ -1,16 +1,16 @@
 """machine: the 12-03 fit point's PVs. The reference file against the PV lists, the comparison rule, the 12-04 02:17
 return trial's records (which the re-anchor's records check flagged), the reads, and the command."""
 import json
-import types
 
 import pytest
 
 from conftest import REPO
-from slicebpm_runtime.cmd_machine import cmd_machine
+from slicebpm_runtime import block
 from slicebpm_runtime.config import FIT_POINT_FILE
 from slicebpm_runtime.fitpoint import compare, fit_point_text, load_reference
 from slicebpm_runtime.machine import read_fit_point
 from slicebpm_runtime.pvs import FIT_POINT_BEAM, FIT_POINT_MAGNETS, FIT_POINT_SLOW
+from slicebpm_runtime.util import Refused
 
 REF = REPO / FIT_POINT_FILE
 TRIAL = REPO / "tests/data/fit_point_values_1204_0217.json"   # median per PV over the trial's 33 valid step records
@@ -77,9 +77,9 @@ def test_command_prints_and_logs(fake_epics, ref, tmp_path, capsys):
     work = tmp_path / "w"
     work.mkdir()
     (work / "state.json").write_text("{}")
-    cmd_machine(types.SimpleNamespace(reference=str(REF), reads=2, all=False, work=str(work)))
+    rows = block.machine(reference=REF, reads=2, work=work)
     out = capsys.readouterr().out
-    assert "4 of 130 PVs flagged" in out and "LI20:XCOR:3086:BACT" in out
+    assert "4 of 130 PVs flagged" in out and "LI20:XCOR:3086:BACT" in out and len(rows) == 130
     entry = json.loads((work / "log.jsonl").read_text())
     assert entry["cmd"] == "machine" and len(entry["flagged"]) == 4 and entry["values"]["LI20:LGPS:3011:BACT"] is not None
 
@@ -87,5 +87,5 @@ def test_command_prints_and_logs(fake_epics, ref, tmp_path, capsys):
 def test_not_a_reference(tmp_path):
     bad = tmp_path / "bad.json"
     bad.write_text("{}")
-    with pytest.raises(SystemExit, match="not a fit_point_pvs/1 file"):
+    with pytest.raises(Refused, match="not a fit_point_pvs/1 file"):
         load_reference(bad)

@@ -8,6 +8,7 @@ from conftest import SCAN
 from slicebpm_runtime.measure import (auto_cut, groups, ip_offsets, ip_per_shot, ip_text, measured_quantities,
                                       trend_fit)
 from slicebpm_runtime.scans import read_scan
+from slicebpm_runtime.util import Refused
 
 
 @pytest.fixture(scope="module")
@@ -29,7 +30,7 @@ def test_cut_between_witness_peak_and_drive(sc):
 
 def test_unclear_profile_refused(sc):
     flat = dict(sc, q=np.ones_like(sc["q"]))
-    with pytest.raises(SystemExit, match="no clear witness peak"):
+    with pytest.raises(Refused, match="no clear witness peak"):
         auto_cut(flat)
 
 
@@ -60,7 +61,7 @@ def test_measured_quantities(sc, ref):
 
 def test_slice_with_too_few_shots_refused(sc, ref):
     narrow = dict(ref, slice_edges_GeV=[sc["E"].min() - 0.01, sc["E"].min() - 0.005, sc["E"].max()])
-    with pytest.raises(SystemExit, match="shots"):
+    with pytest.raises(Refused, match="shots"):
         measured_quantities(narrow, sc, "test")
 
 

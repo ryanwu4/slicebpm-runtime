@@ -57,3 +57,21 @@ def solver_args(gain=1.0, rcond=0.0, hold=0.3):
 
 def nan_columns(n):
     return np.full((n, len(AXES)), np.nan)
+
+
+def call(fn, *args, ok=True, **kw):
+    """One of block.py's calls, as the notebook makes it: its printed output, plus "REFUSED: reason" if refused; ok:
+    whether it must succeed (True) or be refused (False)."""
+    import io
+    from contextlib import redirect_stdout
+
+    from slicebpm_runtime.util import Refused
+    buf = io.StringIO()
+    try:
+        with redirect_stdout(buf):
+            fn(*args, **kw)
+    except Refused as exc:
+        assert not ok, buf.getvalue() + f"REFUSED: {exc}"
+        return buf.getvalue() + f"REFUSED: {exc}"
+    assert ok, buf.getvalue() + "(not refused)"
+    return buf.getvalue()

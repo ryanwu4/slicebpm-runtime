@@ -9,8 +9,9 @@ def cmd_machine(a):
     ref = load_reference(a.reference)
     now = read_fit_point(a.reads)
     rows = compare(ref, now)
-    print(fit_point_text(ref, rows, a.all))
+    print(fit_point_text(ref, rows, a.show_all))
     if a.work:
-        lk = lock(a.work)  # noqa: F841
-        log(a.work, {"cmd": "machine", "reference": a.reference, "reference_sha": sha(a.reference), "values": now,
-                     "flagged": [r[0] for r in rows if r[4]]})
+        with lock(a.work):
+            log(a.work, {"cmd": "machine", "reference": str(a.reference), "reference_sha": sha(a.reference),
+                         "values": now, "flagged": [r[0] for r in rows if r[4]]})
+    return rows

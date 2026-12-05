@@ -37,11 +37,11 @@ def auto_cut(sc):
     up = grid > grid[ip] + 0.1
     plateau = float(np.median(prof[up])) if up.sum() > 10 else None
     if plateau is None or prof[ip] < 1.5 * plateau:
-        die(f"no clear witness peak (peak {prof[ip]:.3g}, drive plateau {plateau}): give --cut-GeV")
+        die(f"no clear witness peak (peak {prof[ip]:.3g}, drive plateau {plateau}): give cut_GeV")
     thr = plateau + 0.2 * (prof[ip] - plateau)
     above = np.nonzero((grid > grid[ip]) & (prof <= thr))[0]
     if not len(above):
-        die("the charge profile never falls to the drive plateau above the witness: give --cut-GeV")
+        die("the charge profile never falls to the drive plateau above the witness: give cut_GeV")
     return float(grid[above[0]]), float(prof[ip] / plateau)
 
 

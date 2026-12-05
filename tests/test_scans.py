@@ -9,6 +9,7 @@ import pytest
 
 from conftest import SCAN, make_state
 from slicebpm_runtime.scans import check_against_ref, read_scan, register_scans, scan_time
+from slicebpm_runtime.util import Refused
 
 
 @pytest.fixture
@@ -42,7 +43,7 @@ def test_reads_the_12_03_scan():
     (lambda f: f["raw/bpm/TMIT_3218"].__setitem__(slice(0, 80), 0.0), "valid shots"),
 ])
 def test_refuses_bad_scans(scan_copy, edit, msg):
-    with pytest.raises(SystemExit, match=msg):
+    with pytest.raises(Refused, match=msg):
         read_scan(scan_copy(edit=edit))
 
 
@@ -77,7 +78,7 @@ def test_each_scan_used_once(scan_copy, role):
     st = make_state()
     a, = scans_at(scan_copy, time.time())
     register_scans(st, [a], "step")
-    with pytest.raises(SystemExit, match="already used"):
+    with pytest.raises(Refused, match="already used"):
         register_scans(st, [a], role)
 
 
@@ -86,7 +87,7 @@ def test_reference_may_be_reused_as_reference(scan_copy):
     a, = scans_at(scan_copy, time.time())
     register_scans(st, [a], "ref")
     register_scans(st, [a], "ref")
-    with pytest.raises(SystemExit, match="already used"):
+    with pytest.raises(Refused, match="already used"):
         register_scans(st, [a], "step")
 
 
@@ -95,7 +96,7 @@ def test_scan_started_before_the_last_move_is_refused(scan_copy, role):
     now = time.time()
     st = make_state(moved_at=now)
     old, = scans_at(scan_copy, now - 5)
-    with pytest.raises(SystemExit, match="before the last applied"):
+    with pytest.raises(Refused, match="before the last applied"):
         register_scans(st, [old], role)
 
 
@@ -104,7 +105,7 @@ def test_step_scan_must_be_newer_than_the_last_used(scan_copy):
     st = make_state()
     newer, older = scans_at(scan_copy, now, now - 30)
     register_scans(st, [newer], "step")
-    with pytest.raises(SystemExit, match="not after the last scan used"):
+    with pytest.raises(Refused, match="not after the last scan used"):
         register_scans(st, [older], "step")
 
 
@@ -112,7 +113,7 @@ def test_pair_scans_in_time_order(scan_copy):
     now = time.time()
     st = make_state()
     s = scans_at(scan_copy, now, now + 20, now + 10, now + 30)
-    with pytest.raises(SystemExit, match="not newer than the scan before it"):
+    with pytest.raises(Refused, match="not newer than the scan before it"):
         register_scans(st, s, "pair S2EL_x")
     assert st["scans_used"] == []                      # nothing registered on a refusal
 
@@ -120,7 +121,7 @@ def test_pair_scans_in_time_order(scan_copy):
 def test_scan_time_falls_back_to_timestamp():
     st = make_state()
     assert scan_time({"t_start": np.nan, "timestamp": "2026-12-03T10:57:53.4", "file": "x"}, st) > 1.7e9
-    with pytest.raises(SystemExit, match="no t_start"):
+    with pytest.raises(Refused, match="no t_start"):
         scan_time({"t_start": np.nan, "timestamp": "garbage", "file": "x"}, st)
     assert scan_time({"t_start": np.nan, "timestamp": "garbage", "file": "x"}, make_state(no_time_check=True)) is None
 
@@ -139,5 +140,5 @@ def test_check_against_ref(capsys):
     check_against_ref({"ref": ref_of(sc, transmission=sc["meta"]["transmission"] / 0.9)}, sc)
     assert "below the reference: beam loss?" in capsys.readouterr().out
     for kw, msg in ((dict(Q0D_B=-110.0), "Q0D"), (dict(bc20_efb="1"), "energy feedback"), (dict(gap_mm=1.0), "jaw gap")):
-        with pytest.raises(SystemExit, match=msg):
+        with pytest.raises(Refused, match=msg):
             check_against_ref({"ref": ref_of(sc, **kw)}, sc)

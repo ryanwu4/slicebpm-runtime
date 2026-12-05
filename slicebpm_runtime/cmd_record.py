@@ -6,12 +6,11 @@ import numpy as np
 
 from .config import AXES, TYPED_TOL_MM
 from .machine import pot_report, read_pots, read_pvs
-from .state import check_limits, load_state, lock, log, parse_setpoints, save_state
+from .state import check_limits, load_state, log, parse_setpoints, save_state
 from .util import die
 
 
 def cmd_applied(a):
-    lk = lock(a.work)  # noqa: F841
     st = load_state(a.work)
     p = st["pending"]
     if p is None or p.get("applied"):
@@ -29,7 +28,7 @@ def cmd_applied(a):
         typed = parse_setpoints(a.setpoints)
         missing = [x for x in AXES if p["proposed_um"][x] != 0 and x not in typed]
         if missing:
-            die(f"--setpoints must list every axis of the move table; missing {' '.join(missing)}")
+            die(f"setpoints must list every axis of the move table; missing {' '.join(missing)}")
         new = dict(st["setpoints"])
         new.update(typed)
     else:
@@ -43,7 +42,7 @@ def cmd_applied(a):
                 differ.append(x)
     if differ and not a.confirm:
         die(f"the recorded setpoints of {' '.join(differ)} differ from the move table by > {TYPED_TOL_MM * 1e3:.0f} um "
-            "(a typo, or different values typed on purpose?): check, then repeat with --confirm. Nothing was saved.")
+            "(a typo, or different values typed on purpose?): check, then repeat with confirm=True. Nothing was saved.")
     for w in check_limits(st, new):
         print("  WARNING: " + w)
     applied = {x: float(np.round((new[x] - st["setpoints"][x]) * 1e3)) for x in AXES}
@@ -56,12 +55,11 @@ def cmd_applied(a):
         bad, unsure = pot_report(st, new, read_pots())
         if bad or unsure:
             print(f"WARNING: {' '.join(bad + unsure)} not at the setpoint yet: wait ~15 s for the movers BEFORE starting the "
-                  "scan (a scan taken while a mover travels is wrong; step --check-pvs re-checks the pots)")
-    print("take the next scan, then: step --work ... SCAN.h5")
+                  "scan (a scan taken while a mover travels is wrong; step(check_pvs=True) re-checks the pots)")
+    print("take the next scan, then step()")
 
 
 def cmd_sync(a):
-    lk = lock(a.work)  # noqa: F841
     st = load_state(a.work)
     sp = read_pvs() if a.read_pvs else parse_setpoints(a.setpoints)
     missing = [x for x in AXES if x not in sp]
