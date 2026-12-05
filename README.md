@@ -57,7 +57,11 @@ The step also compares what the scan shows with the change the last moves should
 ## What each step prints and checks
 
 - **The move table**, with the predicted miss after the step, the singular values, and the largest predicted change outside the objective (overlap).
-- **IP offsets.** Witness − drive x, x′, y, y′ at IPWS1, in the convention of Sergei Kladov's `bunch_measure`, with his 20 µm / µrad target. They are computed from BPMs 3156 and 3218 through the scan file's transport matrix, and equal pySliceBPM's own analysis per shot.
+- **IP offsets.** Witness − drive x, x′, y, y′ at the scan's `z_target` (IPWS1), in the convention of Sergei Kladov's `bunch_measure`, with his 20 µm / µrad target.
+  - Per shot they come from BPMs 3156 and 3218 through the scan file's transport matrix, and equal pySliceBPM's own analysis.
+  - They are averaged over the reference's energy windows, which are printed.
+  - The drive is chirped, so the values depend on those windows. On 12-03, x′ moves by 120 µrad between drive windows ending at 10.00 and 10.155 GeV.
+  - Follow them from scan to scan. Don't compare them with `bunch_measure`'s numbers, which use fixed jaw windows.
 - **Spacing.** The model's change of the drive–witness spacing and of drive σz, for this step and since the start. x offsets in S2EL and S2ER change BC20's R56. Overlap holds the spacing change since the start to about 1 µm, softly (`--spacing-tol-um`).
 - **Pots.** `--check-pvs` refuses while a mover's pot is more than 0.1 mm from its setpoint, after subtracting its offset at `init`. A refused scan is not used up; take a new one once the movers have arrived (1–12 s). `applied --read-pvs` and `sync --read-pvs` warn.
 - **Transmission.** Each scan's TMIT 3218 / 2445 against the reference's, with a warning below 95 %.

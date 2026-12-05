@@ -77,6 +77,7 @@ def test_ip_per_shot_equals_pysliceBPM_analysis(sc):
 
 def test_ip_offsets_witness_minus_drive(sc, ref):
     ip = ip_offsets(ref, sc)
+    assert ip["z_m"] == pytest.approx(1993.91) and ip["witness_GeV"][1] == ip["drive_GeV"][0] == ref["cut_GeV"]
     per = ip_per_shot(sc)
     E, q = sc["E"], sc["q"]
     ed = ref["slice_edges_GeV"]
@@ -84,9 +85,17 @@ def test_ip_offsets_witness_minus_drive(sc, ref):
     w, d = inr & (E < ref["cut_GeV"]), inr & (E >= ref["cut_GeV"])
     for k in per:
         expect = np.average(per[k][w], weights=q[w]) - np.average(per[k][d], weights=q[d])
-        assert ip[k][0] == pytest.approx(expect) and 0 < ip[k][1] < 50
-    assert ip["dx"][0] == pytest.approx(-93, abs=10) and ip["dxp"][0] == pytest.approx(179, abs=10)
-    assert "outside his 20 um / urad target: dx dxp" in ip_text(ip)
+        assert ip["offsets"][k][0] == pytest.approx(expect) and 0 < ip["offsets"][k][1] < 50
+    assert ip["offsets"]["dx"][0] == pytest.approx(-93, abs=10) and ip["offsets"]["dxp"][0] == pytest.approx(179, abs=10)
+    text = ip_text(ip)
+    assert "at z 1993.91 m" in text and "beyond 20 um / urad: dx dxp" in text
+    assert f"witness {ref['slice_edges_GeV'][0]:.3f}-{ref['cut_GeV']:.3f} GeV" in text
+
+
+def test_ip_offsets_depend_on_the_drive_window(sc, ref):
+    """The drive is chirped (x' falls ~170 urad per 100 MeV): a narrower drive window gives a different dx'."""
+    narrow = dict(ref, slice_edges_GeV=[*ref["slice_edges_GeV"][:-1], ref["cut_GeV"] + 0.07])
+    assert ip_offsets(narrow, sc)["offsets"]["dxp"][0] < ip_offsets(ref, sc)["offsets"]["dxp"][0] - 50
 
 
 def test_ip_offsets_without_matrix(sc, ref):

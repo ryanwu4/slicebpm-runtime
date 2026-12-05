@@ -22,7 +22,7 @@ TYPED_TOL_MM = 0.005         # recorded vs proposed setpoint
 SHIFT_MAX_GEV = 0.15
 WITNESS_SHARE_MIN = 0.8      # model-witness share of the predicted charge below the cut
 
-# drive - witness offsets at the IP, as Sergei Kladov's bunch_measure reports them
+# witness - drive offsets at the IP, in Sergei Kladov's convention (bunch_measure)
 BPM_3156_Z_M = 1991.31       # z of BPM 3156 (his bunch_bpm.py; with it the IP values equal pySliceBPM's analyzed x, xp)
 IP_TARGET = 20.0             # his dispersion_correct target per component (um, urad)
 

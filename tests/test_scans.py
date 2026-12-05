@@ -60,6 +60,11 @@ def test_scan_without_transport_matrix_reads(scan_copy):
     assert sc["M"] is None
 
 
+def test_scan_with_a_named_z_target_reads(scan_copy):
+    sc = read_scan(scan_copy(edit=lambda f: f["config"].attrs.__setitem__("z_target", "IPWS1")))
+    assert np.isnan(sc["z_target"]) and sc["M"] is not None
+
+
 def scans_at(scan_copy, *starts):
     out = []
     for i, t in enumerate(starts):

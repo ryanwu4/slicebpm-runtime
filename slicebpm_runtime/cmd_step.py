@@ -116,8 +116,8 @@ def cmd_step(a):
     st["last_scan"] = {"values": vals, "sigma": sig}
     st["pending"] = {"time": now_iso(), "objective": a.objective, "scan": sc["meta"]["file"], "proposed_um": move,
                      "setpoints_before": dict(st["setpoints"]), "applied": False}
+    ip = ip_offsets(ref, sc)                         # before the save: an error here leaves no unprinted table
     save_state(a.work, st)
-    ip = ip_offsets(ref, sc)
     log(a.work, {"cmd": "step", "scan": sc["meta"], "objective": a.objective, "channels": chans, "axes": axes,
                  "gain": a.gain, "hold": a.hold, "miss_rms_um": rms0, "chi": chi0, "predicted_chi": chi1, "move_um": move,
                  "sources": src, "singular_values": sv_kept, "updated": upd, "ip_witness_minus_drive": ip})

@@ -97,16 +97,18 @@ def ip_per_shot(sc):
 
 
 def ip_offsets(ref, sc):
-    """Witness - drive at the IP (the scan's z_target, IPWS1), as Sergei Kladov's bunch_measure reports them: the
+    """Witness - drive at the scan's z_target (IPWS1 in pySliceBPM's config), in Sergei Kladov's convention: the
     charge-weighted means of the witness and the drive shots (either side of the reference's cut, within its slice
-    range), and their errors from the per-shot scatter about a straight line in energy. {name: (value, error)}, or
-    None without a transport matrix or with fewer than 3 shots on a side."""
+    range), and their errors from the per-shot scatter about a straight line in energy. The drive is chirped, so the
+    values depend on these energy windows: they follow changes from scan to scan (the windows are the reference's
+    throughout), but differ from bunch_measure's, which uses fixed jaw windows. {"z_m", "witness_GeV", "drive_GeV",
+    "offsets": {name: (value, error)}}, or None without a transport matrix or with fewer than 3 shots on a side."""
     per = ip_per_shot(sc)
     if per is None:
         return None
-    ed, E, q = ref["slice_edges_GeV"], sc["E"], sc["q"]
+    ed, E, q, cut = ref["slice_edges_GeV"], sc["E"], sc["q"], ref["cut_GeV"]
     inr = (E >= ed[0]) & (E < ed[-1])
-    sides = {"witness": inr & (E < ref["cut_GeV"]), "drive": inr & (E >= ref["cut_GeV"])}
+    sides = {"witness": inr & (E < cut), "drive": inr & (E >= cut)}
     if min(s.sum() for s in sides.values()) < 3:
         return None
     out = {}
@@ -118,18 +120,23 @@ def ip_offsets(ref, sc):
             spread = 1.4826 * np.median(np.abs(res - np.median(res)))
             m[side], e2 = float(w @ v[sel]), e2 + spread ** 2 * float((w ** 2).sum())
         out[k] = (m["witness"] - m["drive"], float(np.sqrt(e2)))
-    return out
+    return {"z_m": float(sc["z_target"]), "witness_GeV": (float(ed[0]), float(cut)), "drive_GeV": (float(cut), float(ed[-1])),
+            "offsets": out}
 
 
 def ip_text(ip):
-    """One line for the move table: the four offsets and which are outside Sergei's target."""
+    """Two lines for ref and step: the four offsets, which exceed Sergei's target, and the windows they depend on."""
     if ip is None:
-        return "  at the IP: no transport matrix in this scan"
+        return "  at the IP: no transport matrix or z_target in this scan"
     unit = {"dx": "um", "dxp": "urad", "dy": "um", "dyp": "urad"}
-    out = [k for k, (v, _) in ip.items() if abs(v) > IP_TARGET]
-    return ("  at the IP (IPWS1), witness - drive as bunch_measure reports it: "
-            + ", ".join(f"{k} {v:+.0f} +- {e:.0f} {unit[k]}" for k, (v, e) in ip.items())
-            + f"; outside his {IP_TARGET:g} um / urad target: {' '.join(out) or 'none'}")
+    off = ip["offsets"]
+    out = [k for k, (v, _) in off.items() if abs(v) > IP_TARGET]
+    (w0, w1), (d0, d1) = ip["witness_GeV"], ip["drive_GeV"]
+    return (f"  at z {ip['z_m']:.2f} m (the scan's z_target), witness - drive: "
+            + ", ".join(f"{k} {v:+.0f} +- {e:.0f} {unit[k]}" for k, (v, e) in off.items())
+            + f"; beyond {IP_TARGET:g} um / urad: {' '.join(out) or 'none'}\n"
+            f"    (witness {w0:.3f}-{w1:.3f} GeV, drive {d0:.3f}-{d1:.3f} GeV, charge-weighted; the drive is chirped, so "
+            "compare these from scan to scan, not with bunch_measure, whose jaw windows differ)")
 
 
 def text_profile(sc, cut, width=40):

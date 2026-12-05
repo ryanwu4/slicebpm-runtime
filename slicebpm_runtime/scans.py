@@ -47,7 +47,10 @@ def read_scan(path):
         ms = dict(f["machine_state"].attrs) if "machine_state" in f else {}
         q0d = float(f.attrs.get("Q0D_B", np.nan))
         M = np.asarray(f["transport_matrix"][()], float) if "transport_matrix" in f else None    # BPM 3156 -> 3218
-        z_target = float(text(f["config"].attrs.get("z_target", "nan"))) if "config" in f else np.nan
+        try:
+            z_target = float(text(f["config"].attrs.get("z_target", "nan"))) if "config" in f else np.nan
+        except (TypeError, ValueError):                                 # not a number: no IP offsets; the scan reads
+            z_target = np.nan
         t0 = float(raw.parent.attrs.get("t_start", np.nan)) if "raw" in f else np.nan
         meta = {"file": str(path.resolve()), "timestamp": text(f.attrs.get("timestamp", "")), "sha": sha(path),
                 "Q0D_B": q0d, "Q0D_source": text(f.attrs.get("Q0D_source", "")),
