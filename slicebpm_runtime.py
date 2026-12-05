@@ -33,6 +33,13 @@ Overlap: the drive - witness quantities of the chosen channels (default y1 y2) g
 held near its present value by soft rows of weight --hold (default 0.3 per sigma); the move table prints the largest
 predicted change outside the objective.
 
+Added 12-04 from Sergei Kladov's 11-19 BC20 tuning: (A) --check-pvs and --read-pvs also read each mover's pot (setpoint
+PV + 2; the LVDT is unusable): step --check-pvs refuses while a pot is > 0.1 mm from its setpoint (less its offset at
+init: a slipped pot), applied / sync warn; (B) per move table the model's change of the drive - witness spacing and drive
+sigma_z (x offsets in S2EL / S2ER change BC20's R56), at the pairs' scales, this step and since the start; overlap holds
+the spacing change since the start softly (--spacing-tol-um, default 1 um); (C) each scan's transmission TMIT 3218 /
+2445 against the reference's, with a warning below 95 %.
+
   python slicebpm_runtime.py init    --work DIR --response FILE.json --l1-deg X --l2-deg Y --read-pvs | --setpoints S1EL_x=0.6 ...
   python slicebpm_runtime.py ref     --work DIR SCAN.h5 [SCAN2.h5 ...] [--cut-GeV 9.93]
   python slicebpm_runtime.py pair    --work DIR AXIS --h-um 200 ZERO.h5 PLUS.h5 ZERO2.h5 MINUS.h5
@@ -66,6 +73,19 @@ MODEL_AXIS = {a: a.replace("_x", "_xOffset").replace("_y", "_yOffset") for a in 
 GUI_PV = {"S1EL_x": "SIOC:SYS1:ML00:AO551", "S1EL_y": "SIOC:SYS1:ML00:AO556", "S2EL_x": "SIOC:SYS1:ML00:AO501",
           "S2EL_y": "SIOC:SYS1:ML00:AO506", "S2ER_x": "SIOC:SYS1:ML00:AO516", "S2ER_y": "SIOC:SYS1:ML00:AO521",
           "S1ER_x": "SIOC:SYS1:ML00:AO566", "S1ER_y": "SIOC:SYS1:ML00:AO571"}
+# each mover's pot readback is its setpoint PV + 2 (the LVDT, + 1, can be off by mm; Sergei Kladov's tune_common.py)
+POT_PV = {a: pv[:-3] + str(int(pv[-3:]) + 2) for a, pv in GUI_PV.items()}
+POT_TOL_MM = 0.10            # pot - setpoint, less its value at init, beyond which a mover has not arrived (Sergei's
+                             # tolerance: a stopped S1 mover's pot repeated to ~0.08 mm on 11-19)
+# drive - witness spacing (|z_d - z_w|) and drive sigma_z change per mm of MODEL mover offset, surrogate at the response
+# state (scripts/stageG_d1203_mover_r56.py, central differences +-0.2 mm; results/stageG/slicebpm/spacing_sens_*.json):
+# x offsets in S2EL / S2ER change BC20's R56 (Sergei's 11-19 note: S2EL_X + S2ER_X, 1.7 mm R56 per 0.8 mm)
+SPACING_SENS = {"D1203_E_B10_2": {
+    "spacing_um_per_mm": {"S1EL_x": -5.82, "S1EL_y": -1.50, "S2EL_x": 35.24, "S2EL_y": 0.42, "S2ER_x": 32.08,
+                          "S2ER_y": 1.07, "S1ER_x": -7.12, "S1ER_y": 1.68},
+    "drive_sz_um_per_mm": {"S1EL_x": -1.74, "S1EL_y": -0.31, "S2EL_x": 7.57, "S2EL_y": -0.15, "S2ER_x": 6.13,
+                           "S2ER_y": 0.09, "S1ER_x": -1.25, "S1ER_y": 0.28}}}
+TRANS_DROP = 0.05            # warn when a scan's TMIT 3218 / 2445 falls this much below the reference's
 CH = {"x1": "X_3156", "y1": "Y_3156", "x2": "X_3218", "y2": "Y_3218"}
 NSLICE = 8
 EDGE_Q = 0.02                # slices span the reference's 2 % to 98 % charge quantiles
@@ -176,6 +196,35 @@ def read_pvs():
     return sp
 
 
+def read_pots():
+    """The 8 mover pot readbacks (mm), None for a pot that does not answer (the pots are checks, not needed)."""
+    import epics
+    pots = {}
+    for a in AXES:
+        v = epics.caget(POT_PV[a], timeout=3.0)
+        pots[a] = None if v is None else float(v)
+    return pots
+
+
+def pot_report(st, sp, pots, tol=POT_TOL_MM):
+    """Per axis: pot - setpoint less that difference at init (a slipped pot keeps its offset); prints a table, returns
+    (axes off by more than tol (mm), axes off by more than tol with no offset recorded at init: not judged)."""
+    off0 = st.get("pot_offset_start") or {}
+    print(f"  {'axis':8s} {'setpoint':>9s} {'pot':>9s} {'pot-set um':>11s} {'at init um':>11s}")
+    bad, unsure = [], []
+    for x in AXES:
+        if pots.get(x) is None:
+            print(f"  {x:8s} {sp[x]:+9.3f} {'no answer':>9s}")
+            continue
+        d, d0 = pots[x] - sp[x], off0.get(x)
+        flag = abs(d - (d0 or 0.0)) > tol
+        (unsure if d0 is None else bad).extend([x] if flag else [])
+        print(f"  {x:8s} {sp[x]:+9.3f} {pots[x]:+9.3f} {d * 1e3:+11.0f} "
+              + (f"{d0 * 1e3:+11.0f}" if d0 is not None else f"{'not read':>11s}")
+              + (("  <- not there" if d0 is not None else "  <- off (no offset at init to compare)") if flag else ""))
+    return bad, unsure
+
+
 def norm_state(v):
     """A machine-state attribute as a comparable string (0 and 0.0 alike)."""
     v = text(v) if isinstance(v, bytes) else v
@@ -240,6 +289,8 @@ def read_scan(path):
     if not ok.any():
         die(f"{path}: no finite shot")
     ok &= q > 0.05 * np.nanmax(q[ok])                                   # beam in the window
+    meta["transmission"] = float(np.median(cols["TMIT_3218"][ok] / q[ok]))      # 3218 / 2445, before the loss cut
+    meta["lost_frac"] = float(np.mean(cols["TMIT_3218"][ok] <= 0.5 * q[ok]))
     ok &= cols["TMIT_3218"] > 0.5 * q                                   # not lost between 2445 and 3218
     if ok.sum() < MIN_SHOTS:
         die(f"{path}: {ok.sum()} valid shots (< {MIN_SHOTS})")
@@ -283,6 +334,11 @@ def register_scans(st, scans, role):
 
 def check_against_ref(st, sc):
     ref, m = st["ref"], sc["meta"]
+    t0 = ref.get("transmission")
+    if t0 is not None and m.get("transmission") is not None:
+        drop = 1.0 - m["transmission"] / t0
+        print(f"  {Path(m['file']).name}: transmission 3218 / 2445 {m['transmission']:.3f} (reference {t0:.3f}), "
+              f"{m['lost_frac']:.0%} of shots lost" + (f"  WARNING: {drop:.0%} below the reference: beam loss?" if drop > TRANS_DROP else ""))
     if abs(m["Q0D_B"] - ref["Q0D_B"]) > 1e-3 * abs(ref["Q0D_B"]):
         die(f"{m['file']}: Q0D {m['Q0D_B']} differs from the reference's {ref['Q0D_B']}: take a new reference (ref)")
     if m["bc20_efb"] != ref["bc20_efb"]:
@@ -460,6 +516,16 @@ def gui_jacobian(st, names):
     return np.stack(cols, 1), src
 
 
+def spacing_gui(st):
+    """Model spacing and drive sigma_z change per um of GUI setpoint (c x the model's, from the pairs), NaN for an axis
+    without a pair; None if the response state has no sensitivity."""
+    sens = SPACING_SENS.get(st["response"]["state"])
+    if sens is None:
+        return None
+    c = np.array([st["axes"][x]["c"] if st["axes"][x]["c"] is not None else np.nan for x in AXES])
+    return {k: c * np.array([sens[k][x] for x in AXES]) * 1e-3 for k in ("spacing_um_per_mm", "drive_sz_um_per_mm")}
+
+
 def text_profile(sc, cut, width=40):
     o = np.argsort(sc["E"])
     E, q = sc["E"][o], sc["q"][o]
@@ -493,7 +559,9 @@ def cmd_init(a):
     missing = [x for x in AXES if x not in sp]
     if missing:
         die(f"setpoints missing for {' '.join(missing)} (give all 8, mm as in the GUI, or --read-pvs)")
+    pots = read_pots() if a.read_pvs else {}
     st = {"created": now_iso(), "work": str(work), "no_time_check": a.no_time_check,
+          "pot_offset_start": {x: (pots[x] - sp[x]) if pots.get(x) is not None else None for x in AXES},
           "response": {"file": str(Path(a.response).resolve()), "sha": sha(a.response), "state": resp["state"]["name"],
                        "E_ref_GeV": resp["E_ref_GeV"]},
           "grid_point": {k: g[k] for k in ("dL1_deg", "dL2_deg", "L1_deg", "L2_deg")}, "model": g,
@@ -509,6 +577,15 @@ def cmd_init(a):
         print(f"WARNING: the nearest grid point is {g['dL1_deg'] - dl1:+.2f} / {g['dL2_deg'] - dl2:+.2f} deg away; the grid "
               f"spans L1 {row['L1_deg'] - 1:.1f}..{row['L1_deg'] + 1:.1f}, L2 {row['L2_deg'] - 2:.1f}..{row['L2_deg'] + 2:.1f}")
     print("start setpoints (mm): " + "  ".join(f"{x} {sp[x]:+.3f}" for x in AXES))
+    if a.read_pvs:
+        print("mover pots at init (their pot - setpoint is kept as each pot's offset; a pot off by > 0.1 mm may have slipped):")
+        pot_report(st, sp, pots)
+        big = [x for x in AXES if pots.get(x) is not None and abs(pots[x] - sp[x]) > POT_TOL_MM]
+        if big:
+            print(f"NOTE: pot - setpoint > {POT_TOL_MM * 1e3:.0f} um at init: {' '.join(big)} (a slipped pot, or a mover still "
+                  "moving: if moving, wait and init again with --force)")
+    if st["response"]["state"] not in SPACING_SENS:
+        print(f"NOTE: no spacing sensitivity for response state {st['response']['state']}: no spacing prediction or hold")
 
 
 def cmd_ref(a):
@@ -553,7 +630,8 @@ def cmd_ref(a):
     ref = {"files": [s["meta"] for s in scans], "jaw_GeV_per_mm": float(c[0]), "jaw_r": r_jaw, "E_jitter_GeV": e_jit,
            "window_fixed_GeV": a.window_GeV, "gap_mm": float(np.median(sc["gap"])), "cut_GeV": cut,
            "slice_edges_GeV": edges, "E_ref_GeV": st["response"]["E_ref_GeV"], "Q0D_B": scans[0]["meta"]["Q0D_B"],
-           "bc20_efb": scans[0]["meta"]["bc20_efb"]}
+           "bc20_efb": scans[0]["meta"]["bc20_efb"],
+           "transmission": float(np.median([s["meta"]["transmission"] for s in scans]))}
     ref["trend"] = trend_fit(sc, cut)
     W = windows(ref, sc)
     _, r, dw, share, shift = align_energy(st["model"], ref["E_ref_GeV"], sc, W, cut,
@@ -567,6 +645,7 @@ def cmd_ref(a):
     print(f"reference: {len(scans)} scan(s), {len(sc['E'])} valid shots, E {sc['E'].min():.3f} .. {sc['E'].max():.3f} GeV")
     print(f"  jaw window: each shot's gap (median {ref['gap_mm']:.3f} mm) x {abs(c[0]):.3f} GeV/mm (r {r_jaw:+.3f})"
           if a.window_GeV is None else f"  jaw window: fixed {a.window_GeV * 1e3:.0f} MeV")
+    print(f"  transmission 3218 / 2445 {ref['transmission']:.3f} (later scans are compared with it)")
     print(f"  shot energy jitter about the jaw line {e_jit * 1e3:.1f} MeV; drive / witness cut {cut:.3f} GeV "
           + (f"(witness peak {peak_ratio:.1f} x the drive plateau)" if peak_ratio else "(given)"))
     print(text_profile(sc, cut))
@@ -664,13 +743,18 @@ def cmd_pair(a):
     print(f"  move {a.axis} back to {st['setpoints'][a.axis]:+.3f} mm (its setpoint) before the next scan")
 
 
-def solve_step(st, a, Jg, r, s, sel, use, hold):
+def solve_step(st, a, Jg, r, s, sel, use, hold, extra=None):
     """Damped LSQ on the rows sel (miss r, noise s) over the usable axes, plus soft rows that hold the quantities in
-    `hold` at their present values (weight a.hold per sigma); whole step scaled to the trust, an axis that would pass
-    its limits held there and the others re-solved."""
+    `hold` at their present values (weight a.hold per sigma) and the extra rows (row per um of GUI move, present value;
+    both already weighted; target 0); whole step scaled to the trust, an axis that would pass its limits held there
+    and the others re-solved."""
     lim = st["limits"]
-    A = np.vstack([Jg[np.ix_(sel, use)] / s[sel, None], a.hold * Jg[np.ix_(hold, use)] / s[hold, None]])
-    b = np.concatenate([r[sel] / s[sel], np.zeros(len(hold))])
+    rows = [Jg[np.ix_(sel, use)] / s[sel, None], a.hold * Jg[np.ix_(hold, use)] / s[hold, None]]
+    bs = [r[sel] / s[sel], np.zeros(len(hold))]
+    if extra is not None:
+        rows.append(np.atleast_2d(extra[0])[:, use])
+        bs.append(np.atleast_1d(extra[1]))
+    A, b = np.vstack(rows), np.concatenate(bs)
     lo_um, hi_um = [], []                            # this step's room per axis: excursion and absolute limits
     for j in use:
         x = AXES[j]
@@ -719,6 +803,16 @@ def cmd_step(a):
         if off:
             die("the GUI setpoints differ from this tool's: " + " ".join(f"{x} {v * 1e3:+.0f} um" for x, v in off.items())
                 + " (run sync --read-pvs if they were moved by hand)")
+        print("mover pots:")
+        bad, unsure = pot_report(st, gui, read_pots(), a.pot_tol_mm)
+        if unsure:
+            print(f"WARNING: {' '.join(unsure)}: pot - setpoint > {a.pot_tol_mm * 1e3:.0f} um, but no pot offset was read at init "
+                  "(init --read-pvs records it): not judged")
+        if bad:
+            die(f"the pots of {' '.join(bad)} are more than {a.pot_tol_mm * 1e3:.0f} um from their setpoints (less their offset "
+                "at init): a mover still moving, so this scan may have been taken before it arrived (wait for the pots, "
+                "then take a NEW scan; this one was not used), or one that did not move (check it in the GUI). A stopped "
+                "mover can sit up to ~0.1 mm off; --pot-tol-mm loosens the check. Nothing was saved.")
     vals, sig, sc = scan_quantities(st, a.scan)
     register_scans(st, [sc], "step")
     names = ref["names"]
@@ -776,7 +870,14 @@ def cmd_step(a):
     if not use:
         die("no usable axis: take a pair on the axes first")
     hold = [i for i in range(len(names)) if i not in sel] if a.objective == "overlap" else []
-    du, notes, sv_kept, weak = solve_step(st, a, Jg, r, s, sel, use, hold)
+    spg = spacing_gui(st)
+    tol = a.spacing_tol_um if a.spacing_tol_um is not None else (1.0 if a.objective == "overlap" else 0.0)
+    extra = None
+    if spg is not None and tol > 0:                  # the model's spacing change since the start, held near 0 (soft)
+        k = np.nan_to_num(spg["spacing_um_per_mm"])
+        now_um = np.array([(st["setpoints"][x] - st["setpoints_start"][x]) * 1e3 for x in AXES])
+        extra = (k / tol, float(k @ now_um) / tol)
+    du, notes, sv_kept, weak = solve_step(st, a, Jg, r, s, sel, use, hold, extra)
     move = {x: 0.0 for x in AXES}
     for k, j in enumerate(use):
         move[AXES[j]] = float(du[k])
@@ -796,7 +897,8 @@ def cmd_step(a):
     print(f"\n{a.objective} ({' '.join(chans)}): miss {rms0:.1f} um rms over {len(sel)} quantities ({chi0:.1f} sigma); "
           f"after this step (model) {rms1:.1f} um ({chi1:.1f} sigma); directions used {nkeep}")
     if a.objective == "overlap" and not a.channels:
-        print("  (overlap uses y by default: x drive - witness at these BPMs carries the dispersion x energy difference)")
+        print("  (overlap uses y by default; --channels x1 x2 y1 y2 adds x, which the S2 x movers null mostly by changing "
+              "BC20's R56" + (": the spacing hold below limits that)" if extra is not None else ")"))
     if hold:
         k = int(np.argmax(np.abs(dq[hold] / s[hold])))
         print(f"  largest predicted change outside the objective: {names[hold[k]]} {dq[hold[k]]:+.0f} um "
@@ -815,6 +917,15 @@ def cmd_step(a):
         print("  (no move)")
     for n in dict.fromkeys(notes):
         print("  NOTE: " + n)
+    if spg is not None:
+        u = np.array([move[x] for x in AXES])
+        tot = np.array([(st["setpoints"][x] - st["setpoints_start"][x]) * 1e3 + move[x] for x in AXES])
+        unk = [x for j, x in enumerate(AXES) if tot[j] != 0 and not np.isfinite(spg["spacing_um_per_mm"][j])]
+        print(f"  model, at the pairs' scales: drive - witness spacing {np.nansum(spg['spacing_um_per_mm'] * u):+.1f} um and "
+              f"drive sigma_z {np.nansum(spg['drive_sz_um_per_mm'] * u):+.1f} um this step; since the start "
+              f"{np.nansum(spg['spacing_um_per_mm'] * tot):+.1f} / {np.nansum(spg['drive_sz_um_per_mm'] * tot):+.1f} um"
+              + (f" (without {' '.join(unk)}: no pair)" if unk else "")
+              + (f"; spacing change since the start held to ~{tol:g} um (soft)" if extra is not None else ""))
     print("then: applied --work ... (typed as proposed), applied --setpoints AXIS=MM ... (values typed), "
           "or applied --discard (nothing typed); take the next scan AFTER typing")
 
@@ -860,6 +971,12 @@ def cmd_applied(a):
     save_state(a.work, st)
     log(a.work, {"cmd": "applied", "applied_um": applied, "setpoints": new, "differ": differ})
     print("setpoints now (mm): " + "  ".join(f"{x} {new[x]:+.3f}" for x in AXES))
+    if a.read_pvs:
+        print("mover pots:")
+        bad, unsure = pot_report(st, new, read_pots())
+        if bad or unsure:
+            print(f"WARNING: {' '.join(bad + unsure)} not at the setpoint yet: wait ~15 s for the movers BEFORE starting the "
+                  "scan (a scan taken while a mover travels is wrong; step --check-pvs re-checks the pots)")
     print("take the next scan, then: step --work ... SCAN.h5")
 
 
@@ -877,6 +994,12 @@ def cmd_sync(a):
     st["moved_at"] = time.time()
     for w in check_limits(st, sp):
         print("  WARNING: " + w)
+    if a.read_pvs:
+        print("mover pots:")
+        bad, unsure = pot_report(st, sp, read_pots())
+        if bad or unsure:
+            print(f"WARNING: {' '.join(bad + unsure)} not at the setpoint yet: wait ~15 s for the movers BEFORE starting the "
+                  "scan")
     save_state(a.work, st)
     log(a.work, {"cmd": "sync", "setpoints": sp, "changed_um": changed})
     print("recorded (no column update across this): "
@@ -946,7 +1069,12 @@ def main():
     p.add_argument("--rcond", type=float, default=0.05)
     p.add_argument("--hold", type=float, default=0.3, help="overlap: weight per sigma holding the other quantities")
     p.add_argument("--no-update", action="store_true")
-    p.add_argument("--check-pvs", action="store_true", help="refuse if the GUI setpoints differ from this tool's")
+    p.add_argument("--check-pvs", action="store_true", help="refuse if the GUI setpoints differ from this tool's, or a "
+                   "mover pot from its setpoint")
+    p.add_argument("--pot-tol-mm", type=float, default=POT_TOL_MM, help="--check-pvs: pot - setpoint tolerance (mm), "
+                   "less the pot's offset at init")
+    p.add_argument("--spacing-tol-um", type=float, default=None, help="soft limit on the model's spacing change since the "
+                   "start setpoints (um; default 1 for overlap, off for return; 0 = off)")
     p.add_argument("--force-scan", action="store_true", help="accept a scan that shows none of the last moves' change")
     p = sub.add_parser("applied")
     p.add_argument("--work", required=True)
