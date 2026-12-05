@@ -2,7 +2,7 @@
 
 Sextupole-mover corrections from slice-BPM scans, for the FACET-II slice-BPM block of 2026-12-04. Run by hand on facet-srv01. It reads pySliceBPM scans and a model response file, and prints move tables that the operator types into the sextupole GUI.
 
-**It writes nothing to the machine.** pyepics is used only in `machine.py`, and only to read the eight GUI setpoints and the eight mover pots (`caget`). Scan files are opened read-only. Everything it writes goes into the work folder: `state.json` and `log.jsonl`. `tests/test_read_only.py` fails on a write call anywhere in the package.
+**It writes nothing to the machine.** pyepics is used only in `machine.py`, and only to read (`caget`): the eight GUI setpoints, the eight mover pots, and, for `machine`, the fit point's PVs. Scan files are opened read-only. Everything it writes goes into the work folder: `state.json` and `log.jsonl`. `tests/test_read_only.py` fails on a write call anywhere in the package.
 
 **How a move is found.** The response file is the surrogate's beam at BPMs 3156 and 3218, per energy bin, at a fitted state of the 12-03 beam, together with its change per µm of each mover.
 - A reference scan fixes the quantities: x and y at both BPMs in eight energy slices, and drive − witness per channel.
@@ -15,7 +15,7 @@ Sextupole-mover corrections from slice-BPM scans, for the FACET-II slice-BPM blo
 | File | Contents |
 |---|---|
 | `slicebpm_runtime/pvs.py` | Every PV the package may read |
-| `slicebpm_runtime/machine.py` | Channel Access reads (pyepics `caget`): setpoints, pots; the pot check |
+| `slicebpm_runtime/machine.py` | Channel Access reads (pyepics `caget`): setpoints, pots, the fit point's PVs; the pot check |
 | `slicebpm_runtime/config.py` | Axes, channels, every threshold, the model's spacing sensitivity |
 | `slicebpm_runtime/state.py` | The work folder: lock, `state.json` (atomic), `log.jsonl`, limits |
 | `slicebpm_runtime/scans.py` | Reading a scan; each scan used once and in time order; checks against the reference |
@@ -26,13 +26,15 @@ Sextupole-mover corrections from slice-BPM scans, for the FACET-II slice-BPM blo
 | `slicebpm_runtime/cmd_pair.py` | `pair` |
 | `slicebpm_runtime/cmd_step.py` | `step` |
 | `slicebpm_runtime/cmd_record.py` | `applied`, `sync`, `status` |
+| `slicebpm_runtime/fitpoint.py`, `cmd_machine.py` | `machine`: the 12-03 fit point's PVs against their values now |
 | `slicebpm_runtime/cli.py` | The command line (`python3 -m slicebpm_runtime COMMAND --help`) |
-| `response/` | The response file for tonight (`5aa1d6ac…`) and the spacing sensitivity it was paired with |
+| `response/` | The response file for tonight (`5aa1d6ac…`), the spacing sensitivity it was paired with, and the fit point's PVs |
 | `tests/` | Offline tests; never imported by the package |
 
 The model side stays in `xtcav-gpsr-tuning`, because it needs the surrogate:
 - `scripts/stageG_slicebpm_response.py` makes the response file.
 - `scripts/stageG_d1203_mover_r56.py` makes the spacing sensitivity.
+- `scripts/stageG_d1203_fit_point_pvs.py` makes the fit point's PVs from the 12-03 step records. With `--window RECORDS T0 T1` it also checks a window of new step records, such as the return trial's.
 - `scripts/stageG_d1203_reanchor_tonight.sh` and `scripts/stageG_d1203_init_phases.py` give `init`'s L1/L2 from the block's first step records.
 
 ## The block, in order
@@ -40,6 +42,7 @@ The model side stays in `xtcav-gpsr-tuning`, because it needs the surrogate:
 From the repo root, with a work folder outside the repo:
 
 ```
+python3 -m slicebpm_runtime machine [--all]                                                     (on demand, any time; --work W logs it)
 python3 -m slicebpm_runtime init    --work W --response response/slicebpm_response_D1203_E_B10_2_v1.json --l1-deg L1 --l2-deg L2 --read-pvs
 python3 -m slicebpm_runtime ref     --work W SCAN.h5 [SCAN2.h5]
 python3 -m slicebpm_runtime pair    --work W S2ER_x --h-um 200 ZERO.h5 PLUS.h5 ZERO2.h5 MINUS.h5      (then S2EL_y, S2EL_x, S2ER_y)
@@ -65,6 +68,18 @@ The step also compares what the scan shows with the change the last moves should
 - **Spacing.** The model's change of the drive–witness spacing and of drive σz, for this step and since the start. x offsets in S2EL and S2ER change BC20's R56. Overlap holds the spacing change since the start to about 1 µm, softly (`--spacing-tol-um`).
 - **Pots.** `--check-pvs` refuses while a mover's pot is more than 0.1 mm from its setpoint, after subtracting its offset at `init`. A refused scan is not used up; take a new one once the movers have arrived (1–12 s). `applied --read-pvs` and `sync --read-pvs` warn.
 - **Transmission.** Each scan's TMIT 3218 / 2445 against the reference's, with a warning below 95 %.
+
+**`machine`, on demand.** It reads 130 PVs and flags any that differ from the 12-03 fit point. The fit took only L1, L2 and B5D36 from the machine; everything else is its fitted 12-03 state, so any other change moves us off the fit point.
+- **What it reads:** the deploy's step-record groups.
+  - Magnets: FF and spectrometer quads, FF correctors, LI19 launch quads, sextupole supplies.
+  - Slow PVs: movers and pots, L2 klystrons, laser, gun water, the 2085 collimator.
+  - Beam PVs: toroids, BPMs, injector RF, laser power. These are read 20 times, 0.25 s apart, and the median is used.
+- **The rule** is the re-anchor's: a PV is flagged outside the 12-03 14:00–22:50 median ± max(0.1 %, its 5–95 % spread over steps).
+  - Values that held steady on 12-03, such as the FF correctors and movers, flag on any change.
+  - Beam PVs drifted on 12-03, so their tolerances are wide: charge at 2452 ±6.7 %, BPMs 0.04–0.5 mm.
+  - Mover setpoints and pots are flagged once the block has moved them.
+- **Example:** on the 12-04 02:17 return trial's records it flags XC1FF and XC3FF (changed since 12-03), plus LI13 klystron 4's amplitude and the gun's chilled-water temperature, both at 1.2–1.3 × their tolerance.
+- It prints only, and refuses nothing.
 
 ## Offline
 
@@ -121,3 +136,4 @@ Run with `python3`, which is the LCLS anaconda `python3_rhel7_env` (numpy, h5py,
 - Mover pots, spacing prediction and hold, transmission; still one file (`1f667ca9…`). Reviewed.
 - Split into the package with no change in behaviour (the same results and printed output on four simulated machines), and the pytest suite.
 - IP offsets in `ref` and `step` (printout only).
+- `machine`: the 12-03 fit point's PVs against their values now (on demand, printout only).

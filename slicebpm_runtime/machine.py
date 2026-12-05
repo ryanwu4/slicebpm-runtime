@@ -1,7 +1,11 @@
-"""Channel Access reads: the eight GUI setpoints and the eight mover pots. The only module that talks to the machine,
-and it only reads (pyepics caget)."""
-from .config import AXES, POT_TOL_MM
-from .pvs import GUI_PV, POT_PV
+"""Channel Access reads: the eight GUI setpoints, the eight mover pots, and the 12-03 fit point's PVs. The only module
+that talks to the machine, and it only reads (pyepics caget)."""
+import time
+
+import numpy as np
+
+from .config import AXES, BEAM_READ_PAUSE_S, BEAM_READS, POT_TOL_MM
+from .pvs import FIT_POINT_BEAM, FIT_POINT_MAGNETS, FIT_POINT_SLOW, GUI_PV, POT_PV
 from .util import die
 
 
@@ -27,6 +31,34 @@ def read_pots():
         v = epics.caget(POT_PV[a], timeout=3.0)
         pots[a] = None if v is None else float(v)
     return pots
+
+
+def read_fit_point(reads=BEAM_READS, pause_s=BEAM_READ_PAUSE_S):
+    """The fit point's PVs now: magnets and slow PVs read once; beam PVs (BSA, at beam rate) the median of `reads` reads
+    `pause_s` apart, a PV that does not answer the first read is not read again. None for no answer."""
+    try:
+        import epics
+    except ImportError:
+        die("machine needs pyepics")
+
+    def get(pv):
+        v = epics.caget(pv, timeout=3.0)
+        try:
+            return None if v is None else float(v)
+        except (TypeError, ValueError):
+            return None
+    now = {pv: get(pv) for pv in (*FIT_POINT_MAGNETS, *FIT_POINT_SLOW)}
+    beam = {pv: [] for pv in FIT_POINT_BEAM}
+    for i in range(reads):
+        if i:
+            time.sleep(pause_s)
+        for pv, vals in beam.items():
+            if i == 0 or vals:
+                v = get(pv)
+                if v is not None:
+                    vals.append(v)
+    now.update({pv: float(np.median(vals)) if vals else None for pv, vals in beam.items()})
+    return now
 
 
 def pot_report(st, sp, pots, tol=POT_TOL_MM):

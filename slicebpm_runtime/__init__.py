@@ -4,7 +4,7 @@ Needs Python >= 3.6, numpy and h5py (pyepics only for --read-pvs / --check-pvs).
 Reads pySliceBPM scans (schema 2) and a model response file made off-site (stageG_slicebpm_response.py: the surrogate's
 beam at BPMs 3156 / 3218 per fine energy bin, and its change per um of each mover), and prints a move table for the
 operator to type into the sextupole GUI. Nothing here writes a PV; --read-pvs / --check-pvs only read the 8 GUI
-setpoints. Scan files are opened read-only; everything this writes goes in the work folder (state.json, log.jsonl).
+setpoints and their pots, and `machine` reads the 12-03 fit point's magnets, slow and beam PVs. Scan files are opened read-only; everything this writes goes in the work folder (state.json, log.jsonl).
 
 Quantities (fixed by the reference scan for the block): x and y at both BPMs (x1 y1 = 3156, x2 y2 = 3218) in NSLICE
 equal-charge energy slices of the reference scan (2 % to 98 % of its charge; slices narrower than the jaw window
@@ -48,6 +48,8 @@ the spacing change since the start softly (--spacing-tol-um, default 1 um); (C) 
   python3 -m slicebpm_runtime applied --work DIR [--setpoints S2EL_x=0.861 ... [--confirm]] [--read-pvs] [--discard]
   python3 -m slicebpm_runtime sync    --work DIR --read-pvs | --setpoints AXIS=MM ... (all 8)
   python3 -m slicebpm_runtime status  --work DIR
+  python3 -m slicebpm_runtime machine [--all] [--work DIR]   (on demand: the 12-03 fit point's 130 PVs read now, those
+                                      outside 12-03's median +- max(0.1 %, its 5-95 % spread) flagged; prints only)
   python3 -m slicebpm_runtime version              (sha256 of the package source)
 """
 import hashlib
