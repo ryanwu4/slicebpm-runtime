@@ -202,3 +202,19 @@ def test_sync_counts_as_a_move_for_the_scan_times(runs, tmp_path):
     time.sleep(0.1)
     call(block.sync, work, setpoints=state(work)["setpoints"])
     assert "before the last applied / sync" in call(block.step, work, before, "return", ok=False)
+
+
+def test_figures(runs, tmp_path, capsys):
+    """The step and pair figures draw from the calls' results (a copy of a finished block)."""
+    import io
+
+    from slicebpm_runtime import figures
+    work, new_scan = block_copy(runs, tmp_path)
+    figs = [figures.step(block.step(work, new_scan(), "return"))]
+    block.applied(work, discard=True)
+    figs.append(figures.pair(block.pair(work, "S2EL_y", [new_scan(), new_scan(), new_scan(), new_scan()], 200)))
+    for fig in figs:
+        buf = io.BytesIO()
+        fig.savefig(buf, format="png")
+        assert buf.tell() > 10000 and len(fig.axes) == 4
+    assert "return:" in figs[0]._suptitle.get_text() and "pair S2EL_y" in figs[1]._suptitle.get_text()
