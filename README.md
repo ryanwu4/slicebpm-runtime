@@ -1,8 +1,8 @@
 # slicebpm-runtime
 
-Sextupole-mover corrections from slice-BPM scans, for the FACET-II slice-BPM block of 2026-12-04. Run by hand on facet-srv01. It reads pySliceBPM scans and a model response file, and prints move tables that the operator types into the sextupole GUI.
+Sextupole-mover corrections from slice-BPM scans, for the FACET-II slice-BPM block of 2026-12-04. Run on facet-srv01 from the console notebook, `console.ipynb`. It reads pySliceBPM scans and a model response file, and prints move tables that the operator types into the sextupole GUI.
 
-**It writes nothing to the machine.** pyepics is used only in `machine.py`, and only to read (`caget`): the eight GUI setpoints, the eight mover pots, and, for `machine`, the fit point's PVs. Scan files are opened read-only. Everything it writes goes into the work folder: `state.json` and `log.jsonl`. `tests/test_read_only.py` fails on a write call anywhere in the package.
+**It writes nothing to the machine.** pyepics is used only in `machine.py`, and only to read (`caget`): the eight GUI setpoints, the eight mover pots, and, for `machine()`, the fit point's PVs. Scan files are opened read-only. Everything it writes goes into the work folder: `state.json` and `log.jsonl`. `tests/test_read_only.py` fails on a write call anywhere in the package.
 
 **How a move is found.** The response file is the surrogate's beam at BPMs 3156 and 3218, per energy bin, at a fitted state of the 12-03 beam, together with its change per µm of each mover.
 - A reference scan fixes the quantities: x and y at both BPMs in eight energy slices, and drive − witness per channel.
@@ -14,11 +14,14 @@ Sextupole-mover corrections from slice-BPM scans, for the FACET-II slice-BPM blo
 
 | File | Contents |
 |---|---|
+| `console.ipynb` | The block in order: settings, checklists, one cell per call, figures |
+| `slicebpm_runtime/block.py` | The calls the notebook makes: `check_env`, `machine`, `init`, `ref`, `pair`, `step`, `applied`, `sync`, `status`, `latest_scan(s)` |
+| `slicebpm_runtime/figures.py` | The step figure and the pair figure |
 | `slicebpm_runtime/pvs.py` | Every PV the package may read |
 | `slicebpm_runtime/machine.py` | Channel Access reads (pyepics `caget`): setpoints, pots, the fit point's PVs; the pot check |
 | `slicebpm_runtime/config.py` | Axes, channels, every threshold, the model's spacing sensitivity |
-| `slicebpm_runtime/state.py` | The work folder: lock, `state.json` (atomic), `log.jsonl`, limits |
-| `slicebpm_runtime/scans.py` | Reading a scan; each scan used once and in time order; checks against the reference |
+| `slicebpm_runtime/state.py` | The work folder: one call at a time (lock), `state.json` (atomic), `log.jsonl`, limits |
+| `slicebpm_runtime/scans.py` | Finding the newest scans; reading a scan; each scan used once and in time order; checks against the reference |
 | `slicebpm_runtime/measure.py` | Cut, slices, per-shot noise, measured quantities, IP offsets |
 | `slicebpm_runtime/model.py` | The response bins lined up with a scan, model quantities, columns per GUI µm, spacing per GUI µm |
 | `slicebpm_runtime/solve.py` | The step: least squares, trust region, mover limits, hold rows |
@@ -27,7 +30,6 @@ Sextupole-mover corrections from slice-BPM scans, for the FACET-II slice-BPM blo
 | `slicebpm_runtime/cmd_step.py` | `step` |
 | `slicebpm_runtime/cmd_record.py` | `applied`, `sync`, `status` |
 | `slicebpm_runtime/fitpoint.py`, `cmd_machine.py` | `machine`: the 12-03 fit point's PVs against their values now |
-| `slicebpm_runtime/cli.py` | The command line (`python3 -m slicebpm_runtime COMMAND --help`) |
 | `response/` | The response file for tonight (`5aa1d6ac…`), the spacing sensitivity it was paired with, and the fit point's PVs |
 | `tests/` | Offline tests; never imported by the package |
 
@@ -39,23 +41,29 @@ The model side stays in `xtcav-gpsr-tuning`, because it needs the surrogate:
 
 ## The block, in order
 
-From the repo root, with a work folder outside the repo:
+`console.ipynb`, top to bottom:
 
-```
-python3 -m slicebpm_runtime machine [--all]                                                     (on demand, any time; --work W logs it)
-python3 -m slicebpm_runtime init    --work W --response response/slicebpm_response_D1203_E_B10_2_v1.json --l1-deg L1 --l2-deg L2 --read-pvs
-python3 -m slicebpm_runtime ref     --work W SCAN.h5 [SCAN2.h5]
-python3 -m slicebpm_runtime pair    --work W S2ER_x --h-um 200 ZERO.h5 PLUS.h5 ZERO2.h5 MINUS.h5      (then S2EL_y, S2EL_x, S2ER_y)
-python3 -m slicebpm_runtime sync    --work W --read-pvs                                              (after a detune typed by hand)
-python3 -m slicebpm_runtime step    --work W SCAN.h5 --objective return --check-pvs                   (type the table, then:)
-python3 -m slicebpm_runtime applied --work W --read-pvs                                              (then the next scan)
-python3 -m slicebpm_runtime step    --work W SCAN.h5 --objective overlap --check-pvs                  (y; then with --channels x1 x2 y1 y2)
-python3 -m slicebpm_runtime status  --work W
-```
+| § | What | Calls |
+|---|---|---|
+| 1 | Settings, entered once: work folder, response file, L1/L2 from the re-anchor, `READ_PVS`, pair size, pair axes | |
+| 2 | Which code and Python run, and today's scan folder | `block.check_env()` |
+| 3 | The machine against the 12-03 fit point, after the return trial | `block.machine()` |
+| 4 | Start the block | `block.init(WORK, RESPONSE, l1_deg=L1_DEG, l2_deg=L2_DEG, read_pvs=True)` |
+| 5 | Reference from two scans | `block.ref(WORK, block.latest_scans(2))` |
+| 6 | One pair per axis (0, +h, 0, −h) | `r = block.pair(WORK, axis, block.latest_scans(4), H_UM)`, `figures.pair(r)` |
+| 7 | The detune, typed by hand | `block.sync(WORK, read_pvs=True)` |
+| 8 | Return: scan, step, type, applied, repeat | `r = block.step(WORK, block.latest_scan(), "return", check_pvs=True)`, `figures.step(r)`, `block.applied(WORK, read_pvs=True)` |
+| 9 | Sergei's `bunch_measure` before the overlap (his notebook) | |
+| 10 | Overlap in y, then x and y | `block.step(..., "overlap")`, then `channels=["x1", "x2", "y1", "y2"]` |
+| 11 | `bunch_measure` again; `machine` logged; back to the start setpoints | `block.machine(work=WORK)`, `block.status(WORK)` |
+| 12 | After a dead kernel: settings, then status (the block is in the work folder) | `block.status(WORK)` |
+| 13 | Every call and its options; what is refused, and why | |
+
+`latest_scan()` / `latest_scans(n)` take the newest pySliceBPM files from `/u1/facet/matlab/data/YYYY/YYYY-MM/YYYY-MM-DD/` and print each with its age, so the operator sees which files a call uses. A refused call prints `REFUSED:` and why.
 
 Type the moves, run `applied`, and only then take the next scan. A scan that started before the last `applied` or `sync` is refused, as is a scan already used.
 
-The step also compares what the scan shows with the change the last moves should make, and refuses below half of it. That only works when the predicted change is well above the noise (its error below 0.15). In the simulation, steps of about 100 µm never got there, so moves that were marked but never typed were not caught. For ordinary steps, the protection is the order: type, then `applied`, then scan. With `--check-pvs`, a GUI that differs from the tool's setpoints is also refused.
+The step also compares what the scan shows with the change the last moves should make, and refuses below half of it. That only works when the predicted change is well above the noise (its error below 0.15). In the simulation, steps of about 100 µm never got there, so moves that were marked but never typed were not caught. For ordinary steps, the protection is the order: type, then `applied`, then scan. With `check_pvs=True`, a GUI that differs from the tool's setpoints is also refused.
 
 ## What each step prints and checks
 
@@ -65,11 +73,11 @@ The step also compares what the scan shows with the change the last moves should
   - They are averaged over the reference's energy windows, which are printed.
   - The drive is chirped, so the values depend on those windows. On 12-03, x′ moves by 120 µrad between drive windows ending at 10.00 and 10.155 GeV.
   - Follow them from scan to scan. Don't compare them with `bunch_measure`'s numbers, which use fixed jaw windows.
-- **Spacing.** The model's change of the drive–witness spacing and of drive σz, for this step and since the start. x offsets in S2EL and S2ER change BC20's R56. Overlap holds the spacing change since the start to about 1 µm, softly (`--spacing-tol-um`).
-- **Pots.** `--check-pvs` refuses while a mover's pot is more than 0.1 mm from its setpoint, after subtracting its offset at `init`. A refused scan is not used up; take a new one once the movers have arrived (1–12 s). `applied --read-pvs` and `sync --read-pvs` warn.
+- **Spacing.** The model's change of the drive–witness spacing and of drive σz, for this step and since the start. x offsets in S2EL and S2ER change BC20's R56. Overlap holds the spacing change since the start to about 1 µm, softly (`spacing_tol_um`).
+- **Pots.** `check_pvs=True` refuses while a mover's pot is more than 0.1 mm from its setpoint, after subtracting its offset at `init`. A refused scan is not used up; take a new one once the movers have arrived (1–12 s). `applied` and `sync` with `read_pvs=True` warn.
 - **Transmission.** Each scan's TMIT 3218 / 2445 against the reference's, with a warning below 95 %.
 
-**`machine`, on demand.** It reads 130 PVs and flags any that differ from the 12-03 fit point. The fit took only L1, L2 and B5D36 from the machine; everything else is its fitted 12-03 state, so any other change moves us off the fit point.
+**`machine()`, on demand.** It reads 130 PVs and flags any that differ from the 12-03 fit point. The fit took only L1, L2 and B5D36 from the machine; everything else is its fitted 12-03 state, so any other change moves us off the fit point.
 - **What it reads:** the deploy's step-record groups.
   - Magnets: FF and spectrometer quads, FF correctors, LI19 launch quads, sextupole supplies.
   - Slow PVs: movers and pots, L2 klystrons, laser, gun water, the 2085 collimator.
@@ -84,22 +92,23 @@ The step also compares what the scan shows with the change the last moves should
 ## Offline
 
 ```
-pixi run test        # all tests (about 35 s)
+pixi run test        # all tests (about 20 s)
 pixi run lint        # ruff: undefined names, unused imports, syntax
-pixi run code-hash   # sha256 of the package source; `python3 -m slicebpm_runtime version` prints it on the host
+pixi run code-hash   # sha256 of the package source; check_env() prints it on the host
 ```
 
-The environment is pinned to facet-srv01's `python3` (numpy 2.4.6, h5py 3.12.1, pyepics 3.5.8, Python 3.12).
+The environment is pinned to facet-srv01's `python3` (numpy 2.4.6, h5py 3.12.1, pyepics 3.5.8, Python 3.12) and the deploy's matplotlib (3.10.3).
 
 What the tests cover:
-- **`test_block.py`** runs the whole block (`tests/sim_machine.py`) against four simulated machines, each deliberately unlike the model:
+- **`test_console.py`** runs the console's cells in order against a simulated machine (a dry run): between cells it does the operator's part (the scans, each pair's moves, the detune, typing each table), with a fake pyepics serving the simulated GUI and pots. It also checks that every call in the notebook matches its function's arguments.
+- **`test_block.py`** runs the whole block (`tests/sim_machine.py`, calling `block.py`) against four simulated machines, each deliberately unlike the model:
   - a different L1/L2 grid point, a reshaped charge profile, an energy offset;
   - columns scaled 0.8–1.25 and mixed with a neighbour, with random GUI signs;
   - 5 % quadratic terms, BPM offsets, drift, and per-shot noise as on 12-03.
 
   The results must equal `tests/data/expected/` (made with the tool as reviewed on 12-04), so they detect a change rather than prove correctness; the success bar is the independent check.
   - Before each move is typed, every row of the printed move table is checked against the tool's proposal and the simulated GUI: the axes moved, each axis's GUI PV, and now, move and new.
-  - The mover-pot checks (`tests/pot_check.py`, a fake pyepics) run on each machine's work folder.
+  - The mover-pot checks (a fake pyepics) run on a copy of each machine's work folder.
   - Copies of a finished block test the refusals the block does not reach:
     - a 10 µm typo;
     - a scan showing none of a large predicted change;
@@ -108,7 +117,7 @@ What the tests cover:
     - a pair without signal.
 - **The other test files** check one module each, mostly on the 12-03 10:57 scan in `tests/data/`.
 - **`test_read_only.py` is a lint.** It catches a write call, a file change outside the work folder, or a dynamic import added by accident. It cannot catch one disguised on purpose.
-- **Python 3.6:** the package also runs under it, and the simulated block gives identical results; run the simulation with `--python` pointing at a 3.6 interpreter.
+- **Python 3.6:** the package also runs under it, and the simulated block gives identical results; run `tests/sim_machine.py` with a 3.6 interpreter.
 
 ## On facet-srv01
 
@@ -119,16 +128,17 @@ git bundle create ../to_srv01/slicebpm.bundle HEAD main
 ../to_srv01/to_srv01.sh ../to_srv01/slicebpm.bundle          # to ~fphysics/rwu4, prints its sha256 there
 ```
 
-On facet-srv01 the first time:
+On facet-srv01 the first time: `cd ~/rwu4 && git clone slicebpm.bundle slicebpm-runtime`. After a new bundle: `git fetch --prune && git checkout -B main origin/main`.
+
+Start Jupyter for the console in its own tmux session, from the repo, in the ACR production Python environment (its `python3` is the LCLS anaconda `python3_rhel7_env` with numpy, h5py, pyepics and matplotlib; `/usr/bin/python3` has no numpy). Port 18872, so it does not clash with the deploy console's Jupyter:
 
 ```
-cd ~/rwu4 && git clone slicebpm.bundle slicebpm-runtime && cd slicebpm-runtime
-python3 -m slicebpm_runtime version                            # compare with `pixi run code-hash` here
+tmux new -s rwu4-slicebpm
+cd ~/rwu4/slicebpm-runtime
+jupyter notebook --no-browser --ip=127.0.0.1 --port=18872 --port-retries=0
 ```
 
-After a new bundle: `git fetch --prune && git checkout -B main origin/main`.
-
-Run with `python3`, which is the LCLS anaconda `python3_rhel7_env` (numpy, h5py, pyepics). `/usr/bin/python3` has no numpy.
+Then here: `../to_srv01/jupyter_tunnel_srv01.sh 18872`, and open `console.ipynb`. Its `check_env()` cell prints the code hash: compare it with `pixi run code-hash` here.
 
 ## History
 
@@ -137,3 +147,4 @@ Run with `python3`, which is the LCLS anaconda `python3_rhel7_env` (numpy, h5py,
 - Split into the package with no change in behaviour (the same results and printed output on four simulated machines), and the pytest suite.
 - IP offsets in `ref` and `step` (printout only).
 - `machine`: the 12-03 fit point's PVs against their values now (on demand, printout only).
+- The console notebook: `block.py` keyword functions replace the command line; figures; the newest scans; a dry run of the notebook in tests.
