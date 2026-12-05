@@ -1,0 +1,106 @@
+# slicebpm-runtime
+
+Sextupole-mover corrections from slice-BPM scans, for the FACET-II slice-BPM block of 2026-12-04. Run by hand on facet-srv01. It reads pySliceBPM scans and a model response file, and prints move tables that the operator types into the sextupole GUI.
+
+**It writes nothing to the machine.** pyepics is used only in `machine.py`, and only to read the eight GUI setpoints and the eight mover pots (`caget`). Scan files are opened read-only. Everything it writes goes into the work folder: `state.json` and `log.jsonl`. `tests/test_read_only.py` fails on a write call anywhere in the package.
+
+**How a move is found.** The response file is the surrogate's beam at BPMs 3156 and 3218, per energy bin, at a fitted state of the 12-03 beam, together with its change per µm of each mover.
+- A reference scan fixes the quantities: x and y at both BPMs in eight energy slices, and drive − witness per channel.
+- A pair of scans (0, +h, 0, −h) on a mover settles its GUI→model sign and fits its column as c × the model's. If the model's shape fails, the measured column is used.
+- Each step solves for the moves within a per-step trust region and the mover limits. After each move, the columns are corrected from what the next scan shows.
+- The procedure and its reasons are in the notebook draft `lab-notebook/claude/analyses/2026-12-04_d1203-energy-budget-fit-and-slicebpm-block.md`, §8.
+
+## Layout
+
+| File | Contents |
+|---|---|
+| `slicebpm_runtime/pvs.py` | Every PV the package may read |
+| `slicebpm_runtime/machine.py` | Channel Access reads (pyepics `caget`): setpoints, pots; the pot check |
+| `slicebpm_runtime/config.py` | Axes, channels, every threshold, the model's spacing sensitivity |
+| `slicebpm_runtime/state.py` | The work folder: lock, `state.json` (atomic), `log.jsonl`, limits |
+| `slicebpm_runtime/scans.py` | Reading a scan; each scan used once and in time order; checks against the reference |
+| `slicebpm_runtime/measure.py` | Cut, slices, per-shot noise, measured quantities |
+| `slicebpm_runtime/model.py` | The response bins lined up with a scan, model quantities, columns per GUI µm, spacing per GUI µm |
+| `slicebpm_runtime/solve.py` | The step: least squares, trust region, mover limits, hold rows |
+| `slicebpm_runtime/cmd_setup.py` | `init`, `ref` |
+| `slicebpm_runtime/cmd_pair.py` | `pair` |
+| `slicebpm_runtime/cmd_step.py` | `step` |
+| `slicebpm_runtime/cmd_record.py` | `applied`, `sync`, `status` |
+| `slicebpm_runtime/cli.py` | The command line (`python3 -m slicebpm_runtime COMMAND --help`) |
+| `response/` | The response file for tonight (`5aa1d6ac…`) and the spacing sensitivity it was paired with |
+| `tests/` | Offline tests; never imported by the package |
+
+The model side stays in `xtcav-gpsr-tuning`, because it needs the surrogate:
+- `scripts/stageG_slicebpm_response.py` makes the response file.
+- `scripts/stageG_d1203_mover_r56.py` makes the spacing sensitivity.
+- `scripts/stageG_d1203_reanchor_tonight.sh` and `scripts/stageG_d1203_init_phases.py` give `init`'s L1/L2 from the block's first step records.
+
+## The block, in order
+
+From the repo root, with a work folder outside the repo:
+
+```
+python3 -m slicebpm_runtime init    --work W --response response/slicebpm_response_D1203_E_B10_2_v1.json --l1-deg L1 --l2-deg L2 --read-pvs
+python3 -m slicebpm_runtime ref     --work W SCAN.h5 [SCAN2.h5]
+python3 -m slicebpm_runtime pair    --work W S2ER_x --h-um 200 ZERO.h5 PLUS.h5 ZERO2.h5 MINUS.h5      (then S2EL_y, S2EL_x, S2ER_y)
+python3 -m slicebpm_runtime sync    --work W --read-pvs                                              (after a detune typed by hand)
+python3 -m slicebpm_runtime step    --work W SCAN.h5 --objective return --check-pvs                   (type the table, then:)
+python3 -m slicebpm_runtime applied --work W --read-pvs                                              (then the next scan)
+python3 -m slicebpm_runtime step    --work W SCAN.h5 --objective overlap --check-pvs                  (y; then with --channels x1 x2 y1 y2)
+python3 -m slicebpm_runtime status  --work W
+```
+
+Type the moves, run `applied`, and only then take the next scan. A scan that started before the last `applied` or `sync` is refused, as is a scan already used.
+
+## What each step prints and checks
+
+- **The move table**, with the predicted miss after the step, the singular values, and the largest predicted change outside the objective (overlap).
+- **Spacing.** The model's change of the drive–witness spacing and of drive σz, for this step and since the start. x offsets in S2EL and S2ER change BC20's R56. Overlap holds the spacing change since the start to about 1 µm, softly (`--spacing-tol-um`).
+- **Pots.** `--check-pvs` refuses while a mover's pot is more than 0.1 mm from its setpoint, after subtracting its offset at `init`. A refused scan is not used up; take a new one once the movers have arrived (1–12 s). `applied --read-pvs` and `sync --read-pvs` warn.
+- **Transmission.** Each scan's TMIT 3218 / 2445 against the reference's, with a warning below 95 %.
+
+## Offline
+
+```
+pixi run test        # all tests (about 35 s)
+pixi run lint        # ruff: undefined names, unused imports, syntax
+pixi run code-hash   # sha256 of the package source; `python3 -m slicebpm_runtime version` prints it on the host
+```
+
+The environment is pinned to facet-srv01's `python3` (numpy 2.4.6, h5py 3.12.1, pyepics 3.5.8, Python 3.12).
+
+What the tests cover:
+- **`test_block.py`** runs the whole block (`tests/sim_machine.py`) against four simulated machines, each deliberately unlike the model:
+  - a different L1/L2 grid point, a reshaped charge profile, an energy offset;
+  - columns scaled 0.8–1.25 and mixed with a neighbour, with random GUI signs;
+  - 5 % quadratic terms, BPM offsets, drift, and per-shot noise as on 12-03.
+
+  The results must equal `tests/data/expected/` (made with the tool as reviewed on 12-04). The mover-pot checks (`tests/pot_check.py`, a fake pyepics) run on each machine's work folder.
+- **The other test files** check one module each, mostly on the 12-03 10:57 scan in `tests/data/`.
+- **Python 3.6:** the package also runs under it, and the simulated block gives identical results; run the simulation with `--python` pointing at a 3.6 interpreter.
+
+## On facet-srv01
+
+Delivered as a git bundle, like the deploy repo. Here:
+
+```
+git bundle create ../to_srv01/slicebpm.bundle HEAD main
+../to_srv01/to_srv01.sh ../to_srv01/slicebpm.bundle          # to ~fphysics/rwu4, prints its sha256 there
+```
+
+On facet-srv01 the first time:
+
+```
+cd ~/rwu4 && git clone slicebpm.bundle slicebpm-runtime && cd slicebpm-runtime
+python3 -m slicebpm_runtime version                            # compare with `pixi run code-hash` here
+```
+
+After a new bundle: `git fetch --prune && git checkout -B main origin/main`.
+
+Run with `python3`, which is the LCLS anaconda `python3_rhel7_env` (numpy, h5py, pyepics). `/usr/bin/python3` has no numpy.
+
+## History
+
+- The first commit is the single-file tool as copied to facet-srv01 on 12-04 05:05 (sha256 `978b0222…`).
+- Mover pots, spacing prediction and hold, transmission; still one file (`1f667ca9…`). Reviewed.
+- Split into the package with no change in behaviour (the same results and printed output on four simulated machines), and the pytest suite.
