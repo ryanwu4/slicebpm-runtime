@@ -87,6 +87,7 @@ What the tests cover:
     - a new reference;
     - a pair without signal.
 - **The other test files** check one module each, mostly on the 12-03 10:57 scan in `tests/data/`.
+- **`test_read_only.py` is a lint.** It catches a write call, a file change outside the work folder, or a dynamic import added by accident. It cannot catch one disguised on purpose.
 - **Python 3.6:** the package also runs under it, and the simulated block gives identical results; run the simulation with `--python` pointing at a 3.6 interpreter.
 
 ## On facet-srv01
