@@ -19,6 +19,7 @@ code-hash = { cmd = "python -m slicebpm_runtime version", env = { PYTHONPATH = "
 [feature.test.dependencies]
 pytest = "*"
 ruff = "*"
+coverage = "*"
 
 [feature.test.tasks]
 test = { cmd = "pytest tests", env = { PYTHONPATH = "." } }

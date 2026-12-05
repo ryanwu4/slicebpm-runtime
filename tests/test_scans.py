@@ -1,0 +1,130 @@
+"""Reading pySliceBPM scans, the scan bookkeeping (each scan once, in time order, after the last move) and the checks
+against the reference."""
+import shutil
+import time
+
+import h5py
+import numpy as np
+import pytest
+
+from conftest import SCAN, make_state
+from slicebpm_runtime.scans import check_against_ref, read_scan, register_scans, scan_time
+
+
+@pytest.fixture
+def scan_copy(tmp_path):
+    def copy(name="s.h5", edit=None):
+        p = tmp_path / name
+        shutil.copy(SCAN, p)
+        if edit:
+            with h5py.File(p, "r+") as f:
+                edit(f)
+        return p
+    return copy
+
+
+def test_reads_the_12_03_scan():
+    sc = read_scan(SCAN)
+    assert sc["meta"]["n_shots"] == 92 and sc["meta"]["n_valid"] == len(sc["E"]) >= 40
+    assert 9.8 < sc["E"].min() < sc["E"].max() < 10.2
+    assert sc["meta"]["Q0D_B"] == pytest.approx(-115.824, abs=1e-3)
+    assert sc["meta"]["transmission"] == pytest.approx(1.105, abs=0.01)     # TMIT 3218 / 2445, flat in energy
+    assert sc["meta"]["lost_frac"] == 0.0
+    raw = h5py.File(SCAN, "r")["raw/bpm/X_3156"][()]
+    assert np.isin(sc["x1"] / 1e3, raw).all()                               # mm -> um, valid shots only
+
+
+@pytest.mark.parametrize("edit, msg", [
+    (lambda f: f.attrs.__setitem__("schema_version", 1), "schema_version"),
+    (lambda f: f.attrs.__delitem__("Q0D_B"), "no Q0D_B"),
+    (lambda f: f["raw/bpm/TMIT_2445"].__setitem__(slice(None), np.nan), "no finite shot"),
+    (lambda f: f["raw/bpm/TMIT_3218"].__setitem__(slice(0, 80), 0.0), "valid shots"),
+])
+def test_refuses_bad_scans(scan_copy, edit, msg):
+    with pytest.raises(SystemExit, match=msg):
+        read_scan(scan_copy(edit=edit))
+
+
+def test_lost_shots_are_dropped_and_counted(scan_copy):
+    def lose(f):
+        t = f["raw/bpm/TMIT_3218"][()]
+        t[:10] *= 0.3
+        f["raw/bpm/TMIT_3218"][...] = t
+    sc = read_scan(scan_copy(edit=lose))
+    assert sc["meta"]["lost_frac"] > 0 and sc["meta"]["n_valid"] < read_scan(SCAN)["meta"]["n_valid"]
+
+
+def scans_at(scan_copy, *starts):
+    out = []
+    for i, t in enumerate(starts):
+        out.append(read_scan(scan_copy(f"s{i}.h5", edit=lambda f, t=t: f["raw"].attrs.__setitem__("t_start", t))))
+    return out
+
+
+def test_each_scan_used_once(scan_copy):
+    st = make_state()
+    a, = scans_at(scan_copy, time.time())
+    register_scans(st, [a], "step")
+    with pytest.raises(SystemExit, match="already used"):
+        register_scans(st, [a], "step")
+
+
+def test_reference_may_be_reused_as_reference(scan_copy):
+    st = make_state()
+    a, = scans_at(scan_copy, time.time())
+    register_scans(st, [a], "ref")
+    register_scans(st, [a], "ref")
+    with pytest.raises(SystemExit, match="already used"):
+        register_scans(st, [a], "step")
+
+
+def test_scan_started_before_the_last_move_is_refused(scan_copy):
+    now = time.time()
+    st = make_state(moved_at=now)
+    old, = scans_at(scan_copy, now - 5)
+    with pytest.raises(SystemExit, match="before the last applied"):
+        register_scans(st, [old], "step")
+
+
+def test_step_scan_must_be_newer_than_the_last_used(scan_copy):
+    now = time.time()
+    st = make_state()
+    newer, older = scans_at(scan_copy, now, now - 30)
+    register_scans(st, [newer], "step")
+    with pytest.raises(SystemExit, match="not after the last scan used"):
+        register_scans(st, [older], "step")
+
+
+def test_pair_scans_in_time_order(scan_copy):
+    now = time.time()
+    st = make_state()
+    s = scans_at(scan_copy, now, now + 20, now + 10, now + 30)
+    with pytest.raises(SystemExit, match="not newer than the scan before it"):
+        register_scans(st, s, "pair S2EL_x")
+    assert st["scans_used"] == []                      # nothing registered on a refusal
+
+
+def test_scan_time_falls_back_to_timestamp():
+    st = make_state()
+    assert scan_time({"t_start": np.nan, "timestamp": "2026-12-03T10:57:53.4", "file": "x"}, st) > 1.7e9
+    with pytest.raises(SystemExit, match="no t_start"):
+        scan_time({"t_start": np.nan, "timestamp": "garbage", "file": "x"}, st)
+    assert scan_time({"t_start": np.nan, "timestamp": "garbage", "file": "x"}, make_state(no_time_check=True)) is None
+
+
+def ref_of(sc, **kw):
+    ref = {"Q0D_B": sc["meta"]["Q0D_B"], "bc20_efb": sc["meta"]["bc20_efb"], "gap_mm": float(np.median(sc["gap"])),
+           "transmission": sc["meta"]["transmission"]}
+    ref.update(kw)
+    return ref
+
+
+def test_check_against_ref(capsys):
+    sc = read_scan(SCAN)
+    check_against_ref({"ref": ref_of(sc)}, sc)
+    assert "WARNING" not in capsys.readouterr().out
+    check_against_ref({"ref": ref_of(sc, transmission=sc["meta"]["transmission"] / 0.9)}, sc)
+    assert "below the reference: beam loss?" in capsys.readouterr().out
+    for kw, msg in ((dict(Q0D_B=-110.0), "Q0D"), (dict(bc20_efb="1"), "energy feedback"), (dict(gap_mm=1.0), "jaw gap")):
+        with pytest.raises(SystemExit, match=msg):
+            check_against_ref({"ref": ref_of(sc, **kw)}, sc)

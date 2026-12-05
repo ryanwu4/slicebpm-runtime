@@ -1,4 +1,4 @@
-"""End-to-end test of scripts/slicebpm_runtime.py against a made-up machine (12-04, before the slice-BPM block).
+"""End-to-end run of the slicebpm_runtime command line against a made-up machine (12-04, before the slice-BPM block).
 
 The machine: the response file's beam at a different grid point than the tool assumes (L2 +1 deg), its charge profile
 reshaped (witness x 1.15, drive tilted +-15 %), its mover columns scaled 0.8-1.25x and mixed 20 % with a neighbour, a
@@ -6,10 +6,11 @@ GUI -> model sign per axis unknown to the tool, a 5 % quadratic term, constant B
 (x1 60, y1 45, x2 120, y2 50 um), a slow orbit drift, its energy axis +30 MeV from the model's. Each scan: the 12-03
 file's jaw edges (gap 0.18-0.31 mm), shot energies jittered 7 MeV rms, a fresh timestamp, the pySliceBPM schema-2
 layout. Runs the block's sequence through the tool's command line: init, 3 reference scans, pairs on 4 axes, return from
-a 2-axis detune, overlap, and every refusal (reused or stale scan, unmarked move table, partial or mistyped
-setpoints, missing Q0D, pair files out of order).
+a 2-axis detune, overlap in y, overlap in x and y, and every refusal (reused or stale scan, unmarked move table, partial or
+mistyped setpoints, missing Q0D, pair files out of order). tests/test_block.py runs it and compares the results with
+tests/data/expected/.
 
-  python tests/sim_machine_test.py response/slicebpm_response_D1203_E_B10_2_v1.json [--python PY] [--seed 0] [--extra-pair S1ER_x]
+  python tests/sim_machine.py response/slicebpm_response_D1203_E_B10_2_v1.json [--python PY] [--seed 0] [--extra-pair S1ER_x]
       [--spacing-tol 1]   -> tests/out/runtime_test/seed0/result.json
 """
 import argparse
