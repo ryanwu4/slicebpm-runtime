@@ -56,10 +56,14 @@ def scan_time(m, st):
 def analyzed_rows(raw_e, raw_q, e, q):
     """The raw shot of each row of analyzed/. pySliceBPM saves only the shots its filters keep under analyzed/ (in raw
     order) and every shot under raw/, so the rows are a subsequence of the raw shots: matched in order on energy
-    (pySliceBPM's E0 + E_SLOPE x BPM 2445 x) and, when saved, charge (TMIT 2445). None if they do not line up."""
+    (pySliceBPM's E0 + E_SLOPE x BPM 2445 x) and, when saved, charge (TMIT 2445). A shot with no BPM 2445 x has no
+    energy in either (NaN; the GUI's version of 12-04 keeps such shots); it lines up on charge alone and is dropped
+    later with the other non-finite shots. None if they do not line up."""
+    def same_e(a, b):
+        return abs(a - b) <= 1e-9 or (np.isnan(a) and np.isnan(b))
     idx, i = [], 0
     for j in range(len(e)):
-        while i < len(raw_e) and not (abs(raw_e[i] - e[j]) <= 1e-9 and (q is None or abs(raw_q[i] - q[j]) <= 1e-9 * abs(q[j]))):
+        while i < len(raw_e) and not (same_e(raw_e[i], e[j]) and (q is None or abs(raw_q[i] - q[j]) <= 1e-9 * abs(q[j]))):
             i += 1
         if i == len(raw_e):
             return None
@@ -87,12 +91,13 @@ def recorded_settings(ms):
 
 def check_setpoints(meta, expected, what):
     """Refuse a scan whose recorded mover setpoints differ from expected by more than TYPED_TOL_MM: taken before the
-    move table was typed, a pair file out of place, or a mover moved by hand. A scan that records none (pySliceBPM
-    before 12-04) is noted, not checked."""
+    move table was typed, a pair file out of place, or a mover moved by hand. A scan that records none (the pySliceBPM
+    GUI, or Yiheng's notebooks before 12-04) is noted, not checked."""
     rec = meta.get("setpoints")
     name = Path(meta["file"]).name
     if not rec:
-        print(f"  NOTE: {name} records no mover setpoints (pySliceBPM before 12-04): not checked")
+        print(f"  NOTE: {name} records no mover setpoints (the pySliceBPM GUI, or its notebooks before 12-04): "
+              "not checked; make sure no mover moved since the last applied()")
         return
     bad = {a: (v, expected[a]) for a, v in rec.items() if abs(v - expected[a]) > TYPED_TOL_MM}
     if bad:

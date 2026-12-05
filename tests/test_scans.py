@@ -84,6 +84,24 @@ def test_shots_dropped_by_pysliceBPM_are_lined_up(scan_copy):
         assert np.array_equal(sc[k], full[k][keep]), k
 
 
+def test_a_kept_shot_without_energy_lines_up(scan_copy):
+    """The GUI's pySliceBPM (12-04 18:44 scan) keeps a shot with no BPM 2445 x: its energy is NaN under analyzed/ and
+    raw/. The scan reads, without that shot; shots 3 and 77, dropped by pySliceBPM, still line up after it."""
+    full = read_scan(SCAN)
+
+    def edit(f):
+        x = f["raw/bpm/X_2445"][()]
+        x[40] = np.nan
+        f["raw/bpm/X_2445"][...] = x
+        e = f["analyzed/energy"][()]
+        e[40] = np.nan
+        f["analyzed/energy"][...] = e
+        drop_analyzed_rows(f, [3, 77])
+    sc = read_scan(scan_copy(edit=edit))
+    keep = ~np.isin(np.arange(len(full["E"])), [3, 40, 77])
+    assert sc["meta"]["n_dropped_by_pySliceBPM"] == 2 and np.array_equal(sc["E"], full["E"][keep])
+
+
 def test_analyzed_rows_that_match_no_raw_shot_refused(scan_copy):
     def edit(f):
         e = f["analyzed/energy"][()]
