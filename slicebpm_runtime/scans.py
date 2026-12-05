@@ -1,0 +1,118 @@
+"""pySliceBPM scan files: reading the valid shots, the bookkeeping that uses each scan once and in time order, and the
+checks of a scan against the reference (Q0D, BC20 energy feedback, jaw gap, transmission)."""
+from datetime import datetime
+from pathlib import Path
+
+import numpy as np
+
+from .config import CH, MIN_SHOTS, TRANS_DROP
+from .util import die, norm_state, now_iso, parse_time, sha, text
+
+try:
+    import h5py
+except ImportError:                                  # the deploy's prod env has no h5py; pySliceBPM's env does
+    h5py = None
+
+
+def scan_time(m, st):
+    """A scan's start in epoch seconds: raw t_start, else its end timestamp (refused unless --no-time-check)."""
+    if np.isfinite(m.get("t_start", np.nan)):
+        return float(m["t_start"])
+    t = parse_time(m["timestamp"])
+    if t is None:
+        if st.get("no_time_check"):
+            return None
+        die(f"{m['file']}: no t_start and no readable timestamp (init --no-time-check turns the time checks off)")
+    return t.timestamp()
+
+
+def read_scan(path):
+    """Valid shots of one pySliceBPM scan: energy (GeV), charge weight (TMIT 2445), x / y at 3156 / 3218 (um), jaw."""
+    if h5py is None:
+        die("h5py is not installed in this python: use the environment pySliceBPM runs in")
+    path = Path(path)
+    if not path.is_file():
+        die(f"no file {path}")
+    with h5py.File(path, "r") as f:
+        if int(f.attrs.get("schema_version", -1)) != 2:
+            die(f"{path}: schema_version {f.attrs.get('schema_version')} (this reads 2)")
+        try:
+            raw = f["raw/bpm"]
+            cols = {k: np.asarray(raw[k][()], float) for k in ("TMIT_2445", "TMIT_3218", *CH.values())}
+            e = np.asarray(f["analyzed/energy"][()], float)
+            jl, jr = np.asarray(f["analyzed/jaw_left"][()], float), np.asarray(f["analyzed/jaw_right"][()], float)
+        except KeyError as exc:
+            die(f"{path}: missing dataset {exc}")
+        ms = dict(f["machine_state"].attrs) if "machine_state" in f else {}
+        q0d = float(f.attrs.get("Q0D_B", np.nan))
+        t0 = float(raw.parent.attrs.get("t_start", np.nan)) if "raw" in f else np.nan
+        meta = {"file": str(path.resolve()), "timestamp": text(f.attrs.get("timestamp", "")), "sha": sha(path),
+                "Q0D_B": q0d, "Q0D_source": text(f.attrs.get("Q0D_source", "")),
+                "bc20_efb": norm_state(ms.get("bc20_efb", "")), "n_shots": int(len(e)), "t_start": t0}
+    if not np.isfinite(q0d):
+        die(f"{path}: no Q0D_B attribute (the Q0D check needs it)")
+    q = cols["TMIT_2445"]
+    ok = np.isfinite(e) & np.isfinite(jl) & np.isfinite(jr)
+    for k in cols:
+        ok &= np.isfinite(cols[k])
+    if not ok.any():
+        die(f"{path}: no finite shot")
+    ok &= q > 0.05 * np.nanmax(q[ok])                                   # beam in the window
+    meta["transmission"] = float(np.median(cols["TMIT_3218"][ok] / q[ok]))      # 3218 / 2445, before the loss cut
+    meta["lost_frac"] = float(np.mean(cols["TMIT_3218"][ok] <= 0.5 * q[ok]))
+    ok &= cols["TMIT_3218"] > 0.5 * q                                   # not lost between 2445 and 3218
+    if ok.sum() < MIN_SHOTS:
+        die(f"{path}: {ok.sum()} valid shots (< {MIN_SHOTS})")
+    sc = {"E": e[ok], "q": q[ok], "jaw": 0.5 * (jl + jr)[ok], "gap": (jr - jl)[ok], "meta": meta}
+    for ch, key in CH.items():
+        sc[ch] = cols[key][ok] * 1e3                                    # mm -> um
+    meta["n_valid"] = int(ok.sum())
+    if meta["Q0D_source"] and meta["Q0D_source"] != "captured":
+        print(f"NOTE: {path.name}: Q0D_source is {meta['Q0D_source']!r}, not 'captured'")
+    return sc
+
+
+def register_scans(st, scans, role):
+    """Refuse a scan already used (a reference may be re-used by ref), or out of time order: a step's scan must start
+    after the last scan used and after the last applied / sync; a pair's four in order, after the last applied / sync."""
+    used = {u["sha"]: u for u in st["scans_used"]}
+    last = max([u["t"] for u in st["scans_used"] if u.get("t") is not None] or [None], key=lambda v: v or 0.0)
+    changed = st.get("moved_at")
+    prev = None
+    for sc in scans:
+        m = sc["meta"]
+        u = used.get(m["sha"])
+        if u is not None and not (role == "ref" and u["role"] == "ref"):
+            die(f"{m['file']} was already used ({u['role']}, {u['used']}): take a new scan")
+        t = scan_time(m, st)
+        if t is not None and role != "ref":
+            when = datetime.fromtimestamp(t).isoformat(timespec="seconds")
+            if changed is not None and t <= changed:
+                die(f"{m['file']} started {when}, before the last applied / sync "
+                    f"({datetime.fromtimestamp(changed).isoformat(timespec='seconds')}): type the moves, run applied, then scan")
+            if role == "step" and last is not None and t <= last:
+                die(f"{m['file']} started {when}, not after the last scan used")
+            if prev is not None and t <= prev:
+                die(f"{m['file']} is not newer than the scan before it in this command: check the file order")
+        prev = t if t is not None else prev
+    for sc in scans:
+        if sc["meta"]["sha"] not in used:
+            st["scans_used"].append({"sha": sc["meta"]["sha"], "file": sc["meta"]["file"], "t": scan_time(sc["meta"], st),
+                                     "timestamp": sc["meta"]["timestamp"], "role": role, "used": now_iso()})
+
+
+def check_against_ref(st, sc):
+    ref, m = st["ref"], sc["meta"]
+    t0 = ref.get("transmission")
+    if t0 is not None and m.get("transmission") is not None:
+        drop = 1.0 - m["transmission"] / t0
+        print(f"  {Path(m['file']).name}: transmission 3218 / 2445 {m['transmission']:.3f} (reference {t0:.3f}), "
+              f"{m['lost_frac']:.0%} of shots lost" + (f"  WARNING: {drop:.0%} below the reference: beam loss?" if drop > TRANS_DROP else ""))
+    if abs(m["Q0D_B"] - ref["Q0D_B"]) > 1e-3 * abs(ref["Q0D_B"]):
+        die(f"{m['file']}: Q0D {m['Q0D_B']} differs from the reference's {ref['Q0D_B']}: take a new reference (ref)")
+    if m["bc20_efb"] != ref["bc20_efb"]:
+        die(f"{m['file']}: BC20 energy feedback state {m['bc20_efb']!r} differs from the reference's {ref['bc20_efb']!r}")
+    gap = float(np.median(sc["gap"]))
+    if abs(gap - ref["gap_mm"]) > 0.03:
+        die(f"{m['file']}: median jaw gap {gap:.3f} mm differs from the reference's {ref['gap_mm']:.3f}: "
+            "take a new reference (ref)")

@@ -1,0 +1,36 @@
+"""The axes, the measured channels and every threshold the tool uses."""
+
+AXES = ["S1EL_x", "S1EL_y", "S2EL_x", "S2EL_y", "S2ER_x", "S2ER_y", "S1ER_x", "S1ER_y"]
+MODEL_AXIS = {a: a.replace("_x", "_xOffset").replace("_y", "_yOffset") for a in AXES}
+CH = {"x1": "X_3156", "y1": "Y_3156", "x2": "X_3218", "y2": "Y_3218"}
+
+# slices and shots
+NSLICE = 8
+EDGE_Q = 0.02                # slices span the reference's 2 % to 98 % charge quantiles
+MIN_SHOTS = 40               # valid shots per scan
+MIN_SLICE_SHOTS = 3
+NOISE_FLOOR_UM = 2.0
+
+# pairs, column updates, applied setpoints
+C_SIGNIF = 3.0               # |c| / its error needed for a pair to count
+CHI2_SHAPE = 2.0             # residual chi2 per quantity up to which the model's column shape is kept
+BROYDEN = 0.5
+MIN_UPDATE_UM = 50.0
+TYPED_TOL_MM = 0.005         # recorded vs proposed setpoint
+
+# lining the model up with the reference
+SHIFT_MAX_GEV = 0.15
+WITNESS_SHARE_MIN = 0.8      # model-witness share of the predicted charge below the cut
+
+# checks added 12-04 from Sergei Kladov's 11-19 BC20 tuning
+POT_TOL_MM = 0.10            # pot - setpoint, less its value at init, beyond which a mover has not arrived (Sergei's
+                             # tolerance: a stopped S1 mover's pot repeated to ~0.08 mm on 11-19)
+TRANS_DROP = 0.05            # warn when a scan's TMIT 3218 / 2445 falls this much below the reference's
+# drive - witness spacing (|z_d - z_w|) and drive sigma_z change per mm of MODEL mover offset, surrogate at the response
+# state (xtcav-gpsr-tuning scripts/stageG_d1203_mover_r56.py, central differences +-0.2 mm; response/spacing_sens_*.json):
+# x offsets in S2EL / S2ER change BC20's R56 (Sergei's 11-19 note: S2EL_X + S2ER_X, 1.7 mm R56 per 0.8 mm)
+SPACING_SENS = {"D1203_E_B10_2": {
+    "spacing_um_per_mm": {"S1EL_x": -5.82, "S1EL_y": -1.50, "S2EL_x": 35.24, "S2EL_y": 0.42, "S2ER_x": 32.08,
+                          "S2ER_y": 1.07, "S1ER_x": -7.12, "S1ER_y": 1.68},
+    "drive_sz_um_per_mm": {"S1EL_x": -1.74, "S1EL_y": -0.31, "S2EL_x": 7.57, "S2EL_y": -0.15, "S2ER_x": 6.13,
+                           "S2ER_y": 0.09, "S1ER_x": -1.25, "S1ER_y": 0.28}}}

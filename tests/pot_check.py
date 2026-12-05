@@ -1,7 +1,7 @@
-"""Test of slicebpm_runtime.py's mover-pot checks (12-04) with a fake pyepics: caget reads PV values from a JSON file.
-Needs a finished sim_machine_test.py folder (its work folder and scans are copied, not changed).
+"""Check of the mover-pot checks (12-04) with a fake pyepics: caget reads PV values from a JSON file.
+Needs a finished sim_machine.py folder (its work folder and scans are copied, not changed).
 
-  python tests/pot_test.py tests/out/runtime_test/seed0 [--python PY]
+  python tests/pot_check.py tests/out/runtime_test/seed0 [--python PY] [--tmp DIR]
 """
 import argparse
 import json
@@ -16,9 +16,10 @@ from pathlib import Path
 import h5py
 
 HERE = Path(__file__).resolve().parent
-TOOL = HERE.parent / "slicebpm_runtime.py"
-sys.path.insert(0, str(HERE.parent))
-from slicebpm_runtime import AXES, GUI_PV, POT_PV  # noqa: E402
+REPO = HERE.parent
+sys.path.insert(0, str(REPO))
+from slicebpm_runtime.config import AXES  # noqa: E402
+from slicebpm_runtime.pvs import GUI_PV, POT_PV  # noqa: E402
 
 FAKE = '''import json, os
 def caget(pv, timeout=None):
@@ -36,7 +37,7 @@ def main():
     (tmp / "fake").mkdir()
     (tmp / "fake" / "epics.py").write_text(FAKE)
     pvf = tmp / "pvs.json"
-    env = {**os.environ, "PYTHONPATH": str(tmp / "fake"), "FAKE_PV_FILE": str(pvf)}
+    env = {**os.environ, "PYTHONPATH": f"{tmp / 'fake'}:{REPO}", "FAKE_PV_FILE": str(pvf)}
     work = tmp / "work"
     shutil.copytree(Path(a.folder) / "work", work)
     st = json.loads((work / "state.json").read_text())
@@ -53,7 +54,7 @@ def main():
                                    **{POT_PV[x]: pots[x] + off.get(x, 0.0) for x in AXES}}))
 
     def tool(*args, ok=True, want=None):
-        r = subprocess.run([a.python, str(TOOL), *map(str, args)], capture_output=True, text=True, env=env)
+        r = subprocess.run([a.python, "-m", "slicebpm_runtime", *map(str, args)], capture_output=True, text=True, env=env)
         out = r.stdout + r.stderr
         good = (r.returncode == 0) == ok and (want is None or want in out)
         print(f"{'PASS' if good else 'FAIL'}: {' '.join(map(str, args[:3]))} -> exit {r.returncode}"
@@ -93,14 +94,17 @@ def main():
     s1 = fresh_scan(1)
     pvs(sp, {x: sp[x] + (0.2 if x == "S2ER_x" else 0.01) for x in AXES})
     tool("step", "--work", work, s1, "--objective", "overlap", "--check-pvs", ok=False, want="pots of S2ER_x")
-    # 3. the mover arrives: the same scan is accepted (it was not used by the refusal)
+    # 2b. a GUI setpoint that differs from the tool's record (moved by hand, not synced): refused
+    pvs({x: sp[x] + (0.05 if x == "S2EL_y" else 0.0) for x in AXES}, {x: sp[x] + 0.01 for x in AXES})
+    tool("step", "--work", work, s1, "--objective", "overlap", "--check-pvs", ok=False, want="GUI setpoints differ")
+    # 3. the mover arrives: the same scan is accepted (it was not used by the refusals)
     pvs(sp, {x: sp[x] + 0.01 for x in AXES})
     out = tool("step", "--work", work, s1, "--objective", "overlap", "--check-pvs", want="MOVE TABLE")
     st = json.loads((work / "state.json").read_text())
     prop = {x: sp[x] + st["pending"]["proposed_um"][x] * 1e-3 for x in AXES}
     moved = [x for x in AXES if st["pending"]["proposed_um"][x] != 0]
-    # 4. applied --read-pvs right after typing, one pot not there yet: recorded, with a warning
-    pvs(prop, {x: (sp[x] if x == moved[0] else prop[x]) for x in AXES})
+    # 4. applied --read-pvs right after typing, one mover still 0.2 mm short: recorded, with a warning
+    pvs(prop, {x: prop[x] - (0.2 if x == moved[0] else 0.0) for x in AXES})       # 0.2 mm short of the new setpoint
     tool("applied", "--work", work, "--read-pvs", want=f"WARNING: {moved[0]} not at the setpoint yet")
     # 5. a new block whose S1EL_x pot reads 0.15 mm low at init (a slipped pot): noted, kept as its offset
     w2 = tmp / "work2"

@@ -1,4 +1,4 @@
-"""End-to-end test of scripts/slicebpm_runtime.py against a made-up machine (12-04, before the slice-BPM block).
+"""End-to-end run of the slicebpm_runtime command line against a made-up machine (12-04, before the slice-BPM block).
 
 The machine: the response file's beam at a different grid point than the tool assumes (L2 +1 deg), its charge profile
 reshaped (witness x 1.15, drive tilted +-15 %), its mover columns scaled 0.8-1.25x and mixed 20 % with a neighbour, a
@@ -6,10 +6,11 @@ GUI -> model sign per axis unknown to the tool, a 5 % quadratic term, constant B
 (x1 60, y1 45, x2 120, y2 50 um), a slow orbit drift, its energy axis +30 MeV from the model's. Each scan: the 12-03
 file's jaw edges (gap 0.18-0.31 mm), shot energies jittered 7 MeV rms, a fresh timestamp, the pySliceBPM schema-2
 layout. Runs the block's sequence through the tool's command line: init, 3 reference scans, pairs on 4 axes, return from
-a 2-axis detune, overlap, and every refusal (reused or stale scan, unmarked move table, partial or mistyped
-setpoints, missing Q0D, pair files out of order).
+a 2-axis detune, overlap in y, overlap in x and y, and every refusal (reused or stale scan, unmarked move table, partial or
+mistyped setpoints, missing Q0D, pair files out of order). tests/test_block.py runs it and compares the results with
+tests/data/expected/.
 
-  python tests/sim_machine_test.py response/slicebpm_response_D1203_E_B10_2_v1.json [--python PY] [--seed 0] [--extra-pair S1ER_x]
+  python tests/sim_machine.py response/slicebpm_response_D1203_E_B10_2_v1.json [--python PY] [--seed 0] [--extra-pair S1ER_x]
       [--spacing-tol 1]   -> tests/out/runtime_test/seed0/result.json
 """
 import argparse
@@ -25,11 +26,16 @@ import h5py
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
-TOOL = HERE.parent / "slicebpm_runtime.py"
+REPO = HERE.parent
+TOOL = ["-m", "slicebpm_runtime"]                   # run from the repo root (cwd=REPO)
 REAL = HERE / "data/pySliceBPM_00002_cont_2026-12-03-105753.h5"     # 12-03 10:57 scan: its jaw edges and shot count
 AXES = ["S1EL_x", "S1EL_y", "S2EL_x", "S2EL_y", "S2ER_x", "S2ER_y", "S1ER_x", "S1ER_y"]
 NOISE = {"x1": 60.0, "y1": 45.0, "x2": 120.0, "y2": 50.0}
 KEY = {"x1": "X_3156", "y1": "Y_3156", "x2": "X_3218", "y2": "Y_3218"}
+# the sextupole GUI's setpoint PVs, written out here independently of the package: the printed move table must name them
+GUI_PV = {"S1EL_x": "SIOC:SYS1:ML00:AO551", "S1EL_y": "SIOC:SYS1:ML00:AO556", "S2EL_x": "SIOC:SYS1:ML00:AO501",
+          "S2EL_y": "SIOC:SYS1:ML00:AO506", "S2ER_x": "SIOC:SYS1:ML00:AO516", "S2ER_y": "SIOC:SYS1:ML00:AO521",
+          "S1ER_x": "SIOC:SYS1:ML00:AO566", "S1ER_y": "SIOC:SYS1:ML00:AO571"}
 
 
 class Machine:
@@ -90,7 +96,7 @@ class Machine:
 
 
 def run(py, *args, expect_fail=None):
-    r = subprocess.run([py, str(TOOL), *map(str, args)], capture_output=True, text=True)
+    r = subprocess.run([py, *TOOL, *map(str, args)], capture_output=True, text=True, cwd=REPO)
     out = r.stdout + r.stderr
     if expect_fail is None and r.returncode != 0:
         print(out)
@@ -109,9 +115,32 @@ def miss(out):
     return None
 
 
-def type_moves(M, work):
-    st = json.loads((work / "state.json").read_text())
-    for x, v in st["pending"]["proposed_um"].items():
+def printed_table(out):
+    """The rows of the printed MOVE TABLE: (axis, GUI PV, now mm, move um, new mm)."""
+    lines = out.splitlines()
+    i = next(k for k, ln in enumerate(lines) if ln.startswith("MOVE TABLE"))
+    rows = []
+    for ln in lines[i + 2:]:                            # after the title and the column names
+        f = ln.split()
+        if not f or f[0] not in AXES:
+            break
+        rows.append((f[0], f[1], float(f[2]), float(f[3]), float(f[4])))
+    return rows
+
+
+def type_moves(M, work, out):
+    """Type the step's moves into the simulated GUI, after checking the printed table, which is what the operator
+    types, row by row against the tool's proposal and the GUI: the axes moved, each one's PV, now / move / new."""
+    prop = json.loads((work / "state.json").read_text())["pending"]["proposed_um"]
+    rows = printed_table(out)
+    if [r[0] for r in rows] != [x for x in AXES if prop[x] != 0]:
+        sys.exit(f"printed move table axes {[r[0] for r in rows]} differ from the proposal {prop}")
+    for x, pv, now, move, new in rows:
+        if (pv != GUI_PV[x] or abs(now - M.gui[x]) > 6e-4 or move != prop[x]
+                or abs(new - (M.gui[x] + prop[x] * 1e-3)) > 6e-4):
+            sys.exit(f"printed move table row {x} {pv} {now} {move} {new} is wrong: GUI {GUI_PV[x]} at "
+                     f"{M.gui[x]:.4f} mm, proposed {prop[x]:+.0f} um")
+    for x, v in prop.items():
         M.gui[x] += v * 1e-3
 
 
@@ -194,7 +223,7 @@ def main():
             st = json.loads((work / "state.json").read_text())
             pend = dict(st["pending"]["proposed_um"])
             run(py, "applied", "--work", work)
-            r = subprocess.run([py, str(TOOL), "step", "--work", str(work), str(scan()), "--objective", "return"],
+            r = subprocess.run([py, *TOOL, "step", "--work", str(work), str(scan()), "--objective", "return"], cwd=REPO,
                                capture_output=True, text=True)
             res["moves_not_typed"] = ("refused: " + (r.stdout + r.stderr).strip().splitlines()[-1][:100]) if r.returncode \
                 else "accepted (" + next((ln for ln in r.stdout.splitlines() if "seen / predicted" in ln), "") + ")"
@@ -203,7 +232,7 @@ def main():
             for x, v in pend.items():                # now type them for real; the tool already has them
                 M.gui[x] += v * 1e-3
             continue
-        type_moves(M, work)
+        type_moves(M, work, out)
         run(py, "applied", "--work", work)
         if it == 1:
             # a scan taken after the move table but before typing (and before applied): refused by its start time
@@ -223,7 +252,7 @@ def main():
         if it == 3:
             run(py, "applied", "--work", work, "--discard")
             break
-        type_moves(M, work)
+        type_moves(M, work, out)
         run(py, "applied", "--work", work)
     # overlap in x and y from the start setpoints (12-04: x included; the tool holds the model's spacing change)
     for x in AXES:
@@ -240,7 +269,7 @@ def main():
         if it == 3:
             run(py, "applied", "--work", work, "--discard")
             break
-        type_moves(M, work)
+        type_moves(M, work, out)
         run(py, "applied", "--work", work)
     print(run(py, "status", "--work", work))
     (d / "result.json").write_text(json.dumps(res, indent=1))

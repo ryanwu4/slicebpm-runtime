@@ -1,0 +1,117 @@
+{
+ "seed": 3,
+ "true_sign": {
+  "S1EL_x": 1,
+  "S1EL_y": 1,
+  "S2EL_x": -1,
+  "S2EL_y": -1,
+  "S2ER_x": -1,
+  "S2ER_y": -1,
+  "S1ER_x": 1,
+  "S1ER_y": 1
+ },
+ "pairs": {
+  "S2ER_x": {
+   "sign": -1,
+   "true": -1,
+   "source": "measured pair (model shape chi2 2.4)"
+  },
+  "S2EL_y": {
+   "sign": -1,
+   "true": -1,
+   "source": "model x -1.05 (pair)"
+  },
+  "S2EL_x": {
+   "sign": -1,
+   "true": -1,
+   "source": "model x -1.36 (pair)"
+  },
+  "S2ER_y": {
+   "sign": -1,
+   "true": -1,
+   "source": "measured pair (model shape chi2 3.5)"
+  }
+ },
+ "return": [
+  [
+   162.5,
+   5.8
+  ],
+  [
+   49.9,
+   2.0
+  ],
+  [
+   38.1,
+   1.3
+  ],
+  [
+   37.2,
+   1.2
+  ],
+  [
+   48.3,
+   1.8
+  ]
+ ],
+ "return_gui_from_start_um": {
+  "S2ER_x": 31,
+  "S2EL_y": -9,
+  "S2EL_x": 66,
+  "S2ER_y": -42
+ },
+ "overlap_y": [
+  [
+   124.3,
+   8.5
+  ],
+  [
+   60.6,
+   4.1
+  ],
+  [
+   18.2,
+   1.3
+  ],
+  [
+   6.3,
+   0.4
+  ]
+ ],
+ "overlap_xy": [
+  [
+   815.3,
+   24.7
+  ],
+  [
+   588.8,
+   17.5
+  ],
+  [
+   338.2,
+   9.3
+  ],
+  [
+   210.9,
+   5.8
+  ]
+ ],
+ "overlap_xy_spacing_um": [
+  4.6,
+  7.2,
+  6.7,
+  5.1
+ ],
+ "refusals": [
+  "no usable axis",
+  "missing Q0D",
+  "Q0D changed",
+  "pair files out of order",
+  "step with a move table unmarked",
+  "pair with a move table unmarked",
+  "applied with a missing axis",
+  "applied with a typo",
+  "scan started before applied",
+  "reused scan"
+ ]
+}
