@@ -60,6 +60,7 @@ class Machine:
         with h5py.File(REAL, "r") as real:
             self.E0 = real["analyzed/energy"][()] - 0.03                   # start the scan 30 MeV lower than 12-03's
             self.jl, self.jr = real["analyzed/jaw_left"][()], real["analyzed/jaw_right"][()]
+            self.M, self.z_target = real["transport_matrix"][()], real["config"].attrs["z_target"]
 
     def scan(self, path, q0d=-115.824, with_q0d=True):
         t_start = time.time()
@@ -92,6 +93,8 @@ class Machine:
             f["analyzed/energy"] = E
             f["analyzed/jaw_left"], f["analyzed/jaw_right"] = self.jl, self.jr
             f["raw"].attrs["t_start"] = t_start                 # epoch seconds, as pySliceBPM writes it
+            f["transport_matrix"] = self.M                      # BPM 3156 -> 3218, and the IP's z, as 12-03's file
+            f.create_group("config").attrs["z_target"] = self.z_target
         time.sleep(0.02)
 
 

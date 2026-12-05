@@ -30,6 +30,7 @@ def test_reads_the_12_03_scan():
     assert sc["meta"]["Q0D_B"] == pytest.approx(-115.824, abs=1e-3)
     assert sc["meta"]["transmission"] == pytest.approx(1.105, abs=0.01)     # TMIT 3218 / 2445, flat in energy
     assert sc["meta"]["lost_frac"] == 0.0
+    assert sc["M"].shape == (4, 4) and sc["z_target"] == pytest.approx(1993.91)
     raw = h5py.File(SCAN, "r")["raw/bpm/X_3156"][()]
     assert np.isin(sc["x1"] / 1e3, raw).all()                               # mm -> um, valid shots only
 
@@ -52,6 +53,16 @@ def test_lost_shots_are_dropped_and_counted(scan_copy):
         f["raw/bpm/TMIT_3218"][...] = t
     sc = read_scan(scan_copy(edit=lose))
     assert sc["meta"]["lost_frac"] > 0 and sc["meta"]["n_valid"] < read_scan(SCAN)["meta"]["n_valid"]
+
+
+def test_scan_without_transport_matrix_reads(scan_copy):
+    sc = read_scan(scan_copy(edit=lambda f: f.__delitem__("transport_matrix")))
+    assert sc["M"] is None
+
+
+def test_scan_with_a_named_z_target_reads(scan_copy):
+    sc = read_scan(scan_copy(edit=lambda f: f["config"].attrs.__setitem__("z_target", "IPWS1")))
+    assert np.isnan(sc["z_target"]) and sc["M"] is not None
 
 
 def scans_at(scan_copy, *starts):

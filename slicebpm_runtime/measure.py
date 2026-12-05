@@ -2,7 +2,7 @@
 the energy trend, and the values and noise of x / y per slice and of drive - witness per channel."""
 import numpy as np
 
-from .config import CH, MIN_SLICE_SHOTS, NOISE_FLOOR_UM
+from .config import BPM_3156_Z_M, CH, IP_TARGET, MIN_SLICE_SHOTS, NOISE_FLOOR_UM
 from .scans import check_against_ref, read_scan
 from .util import die
 
@@ -83,6 +83,60 @@ def measured_quantities(ref, sc, label):
         vals[f"{ch}_align"] = vals.pop(f"{ch}_drive") - vals.pop(f"{ch}_witness")
         sig[f"{ch}_align"] = float(np.hypot(sig.pop(f"{ch}_drive"), sig.pop(f"{ch}_witness")))
     return vals, {k: max(v, NOISE_FLOOR_UM) for k, v in sig.items()}
+
+
+def ip_per_shot(sc):
+    """Per shot x, x' and y, y' at the scan's z_target (um, urad) from BPMs 3156 / 3218 through the file's transport
+    matrix, as pySliceBPM's analyzed x / xp / y / yp; None without a matrix or z_target."""
+    if sc.get("M") is None or not np.isfinite(sc.get("z_target", np.nan)):
+        return None
+    M, dz = sc["M"], sc["z_target"] - BPM_3156_Z_M
+    xp = (sc["x2"] - M[0, 0] * sc["x1"]) / M[0, 1]                  # um / m = urad
+    yp = (sc["y2"] - M[2, 2] * sc["y1"]) / M[2, 3]
+    return {"dx": sc["x1"] + xp * dz, "dxp": xp, "dy": sc["y1"] + yp * dz, "dyp": yp}
+
+
+def ip_offsets(ref, sc):
+    """Witness - drive at the scan's z_target (IPWS1 in pySliceBPM's config), in Sergei Kladov's convention: the
+    charge-weighted means of the witness and the drive shots (either side of the reference's cut, within its slice
+    range), and their errors from the per-shot scatter about a straight line in energy. The drive is chirped, so the
+    values depend on these energy windows: they follow changes from scan to scan (the windows are the reference's
+    throughout), but differ from bunch_measure's, which uses fixed jaw windows. {"z_m", "witness_GeV", "drive_GeV",
+    "offsets": {name: (value, error)}}, or None without a transport matrix or with fewer than 3 shots on a side."""
+    per = ip_per_shot(sc)
+    if per is None:
+        return None
+    ed, E, q, cut = ref["slice_edges_GeV"], sc["E"], sc["q"], ref["cut_GeV"]
+    inr = (E >= ed[0]) & (E < ed[-1])
+    sides = {"witness": inr & (E < cut), "drive": inr & (E >= cut)}
+    if min(s.sum() for s in sides.values()) < 3:
+        return None
+    out = {}
+    for k, v in per.items():
+        m, e2 = {}, 0.0
+        for side, sel in sides.items():
+            w = q[sel] / q[sel].sum()
+            res = v[sel] - np.polyval(np.polyfit(E[sel], v[sel], 1), E[sel])
+            spread = 1.4826 * np.median(np.abs(res - np.median(res)))
+            m[side], e2 = float(w @ v[sel]), e2 + spread ** 2 * float((w ** 2).sum())
+        out[k] = (m["witness"] - m["drive"], float(np.sqrt(e2)))
+    return {"z_m": float(sc["z_target"]), "witness_GeV": (float(ed[0]), float(cut)), "drive_GeV": (float(cut), float(ed[-1])),
+            "offsets": out}
+
+
+def ip_text(ip):
+    """Two lines for ref and step: the four offsets, which exceed Sergei's target, and the windows they depend on."""
+    if ip is None:
+        return "  at the IP: no transport matrix or z_target in this scan"
+    unit = {"dx": "um", "dxp": "urad", "dy": "um", "dyp": "urad"}
+    off = ip["offsets"]
+    out = [k for k, (v, _) in off.items() if abs(v) > IP_TARGET]
+    (w0, w1), (d0, d1) = ip["witness_GeV"], ip["drive_GeV"]
+    return (f"  at z {ip['z_m']:.2f} m (the scan's z_target), witness - drive: "
+            + ", ".join(f"{k} {v:+.0f} +- {e:.0f} {unit[k]}" for k, (v, e) in off.items())
+            + f"; beyond {IP_TARGET:g} um / urad: {' '.join(out) or 'none'}\n"
+            f"    (witness {w0:.3f}-{w1:.3f} GeV, drive {d0:.3f}-{d1:.3f} GeV, charge-weighted; the drive is chirped, so "
+            "compare these from scan to scan, not with bunch_measure, whose jaw windows differ)")
 
 
 def text_profile(sc, cut, width=40):

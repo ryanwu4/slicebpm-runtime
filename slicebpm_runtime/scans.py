@@ -27,7 +27,8 @@ def scan_time(m, st):
 
 
 def read_scan(path):
-    """Valid shots of one pySliceBPM scan: energy (GeV), charge weight (TMIT 2445), x / y at 3156 / 3218 (um), jaw."""
+    """Valid shots of one pySliceBPM scan: energy (GeV), charge weight (TMIT 2445), x / y at 3156 / 3218 (um), jaw; the
+    file's transport matrix (BPM 3156 -> 3218) and z_target (m) for the IP offsets (None / NaN if absent)."""
     if h5py is None:
         die("h5py is not installed in this python: use the environment pySliceBPM runs in")
     path = Path(path)
@@ -45,6 +46,11 @@ def read_scan(path):
             die(f"{path}: missing dataset {exc}")
         ms = dict(f["machine_state"].attrs) if "machine_state" in f else {}
         q0d = float(f.attrs.get("Q0D_B", np.nan))
+        M = np.asarray(f["transport_matrix"][()], float) if "transport_matrix" in f else None    # BPM 3156 -> 3218
+        try:
+            z_target = float(text(f["config"].attrs.get("z_target", "nan"))) if "config" in f else np.nan
+        except (TypeError, ValueError):                                 # not a number: no IP offsets; the scan reads
+            z_target = np.nan
         t0 = float(raw.parent.attrs.get("t_start", np.nan)) if "raw" in f else np.nan
         meta = {"file": str(path.resolve()), "timestamp": text(f.attrs.get("timestamp", "")), "sha": sha(path),
                 "Q0D_B": q0d, "Q0D_source": text(f.attrs.get("Q0D_source", "")),
@@ -63,7 +69,8 @@ def read_scan(path):
     ok &= cols["TMIT_3218"] > 0.5 * q                                   # not lost between 2445 and 3218
     if ok.sum() < MIN_SHOTS:
         die(f"{path}: {ok.sum()} valid shots (< {MIN_SHOTS})")
-    sc = {"E": e[ok], "q": q[ok], "jaw": 0.5 * (jl + jr)[ok], "gap": (jr - jl)[ok], "meta": meta}
+    sc = {"E": e[ok], "q": q[ok], "jaw": 0.5 * (jl + jr)[ok], "gap": (jr - jl)[ok], "meta": meta, "M": M,
+          "z_target": z_target}
     for ch, key in CH.items():
         sc[ch] = cols[key][ok] * 1e3                                    # mm -> um
     meta["n_valid"] = int(ok.sum())

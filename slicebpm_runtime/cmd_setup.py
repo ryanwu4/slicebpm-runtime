@@ -7,7 +7,7 @@ import numpy as np
 
 from .config import AXES, CH, EDGE_Q, MODEL_AXIS, NSLICE, POT_TOL_MM, SPACING_SENS, WITNESS_SHARE_MIN
 from .machine import pot_report, read_pots, read_pvs
-from .measure import auto_cut, measured_quantities, text_profile, trend_fit, windows
+from .measure import auto_cut, ip_offsets, ip_text, measured_quantities, text_profile, trend_fit, windows
 from .model import align_energy, model_quantities
 from .scans import read_scan, register_scans
 from .state import lock, log, parse_setpoints, save_state, load_state
@@ -78,6 +78,7 @@ def cmd_ref(a):
         die("the same scan is given twice")
     register_scans(st, scans, "ref")
     sc = {k: np.concatenate([s[k] for s in scans]) for k in ("E", "q", "jaw", "gap", *CH)}
+    sc["M"], sc["z_target"] = scans[0]["M"], scans[0]["z_target"]          # for the IP offsets
     c = np.polyfit(sc["jaw"], sc["E"], 1)
     r_jaw = float(np.corrcoef(sc["jaw"], sc["E"])[0, 1])
     e_jit = float(np.std(sc["E"] - np.polyval(c, sc["jaw"])))
@@ -128,6 +129,8 @@ def cmd_ref(a):
           f"model witness share below the cut {share:.0%}")
     print("  slice edges (GeV): " + " ".join(f"{e:.3f}" for e in edges))
     print("  per-shot noise (um): " + "  ".join(f"{ch} {v['shot_um']:.0f}" for ch, v in ref["trend"].items()))
+    ref["ip_witness_minus_drive"] = ip_offsets(ref, sc)
+    print(ip_text(ref["ip_witness_minus_drive"]))
     if poor and not (a.accept_poor_match or a.shift_MeV is not None):
         die("POOR MATCH between the model's charge profile and this scan (needs r >= 0.8, witness centres within 15 MeV, "
             "model witness share >= 80 %): check the scan range, the cut and the re-anchor; --shift-MeV pins the shift, "

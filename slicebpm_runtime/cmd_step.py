@@ -4,7 +4,7 @@ import numpy as np
 
 from .config import AXES, BROYDEN, CH, MIN_UPDATE_UM
 from .machine import pot_report, read_pots, read_pvs
-from .measure import poor_note, scan_quantities
+from .measure import ip_offsets, ip_text, poor_note, scan_quantities
 from .model import gui_jacobian, spacing_gui
 from .pvs import GUI_PV
 from .scans import register_scans
@@ -116,12 +116,14 @@ def cmd_step(a):
     st["last_scan"] = {"values": vals, "sigma": sig}
     st["pending"] = {"time": now_iso(), "objective": a.objective, "scan": sc["meta"]["file"], "proposed_um": move,
                      "setpoints_before": dict(st["setpoints"]), "applied": False}
+    ip = ip_offsets(ref, sc)                         # before the save: an error here leaves no unprinted table
     save_state(a.work, st)
     log(a.work, {"cmd": "step", "scan": sc["meta"], "objective": a.objective, "channels": chans, "axes": axes,
                  "gain": a.gain, "hold": a.hold, "miss_rms_um": rms0, "chi": chi0, "predicted_chi": chi1, "move_um": move,
-                 "sources": src, "singular_values": sv_kept, "updated": upd})
+                 "sources": src, "singular_values": sv_kept, "updated": upd, "ip_witness_minus_drive": ip})
     print(f"\n{a.objective} ({' '.join(chans)}): miss {rms0:.1f} um rms over {len(sel)} quantities ({chi0:.1f} sigma); "
           f"after this step (model) {rms1:.1f} um ({chi1:.1f} sigma); directions used {nkeep}")
+    print(ip_text(ip))
     if a.objective == "overlap" and not a.channels:
         print("  (overlap uses y by default; --channels x1 x2 y1 y2 adds x, which the S2 x movers null mostly by changing "
               "BC20's R56" + (": the spacing hold below limits that)" if extra is not None else ")"))
