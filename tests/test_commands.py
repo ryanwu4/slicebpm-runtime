@@ -59,6 +59,12 @@ def test_poor_match_refused_without_consent(work):
     assert "POOR MATCH" in out and "Nothing was saved" in out
 
 
+def test_scan_without_recorded_setpoints_is_noted(work):
+    """12-03's scan predates pySliceBPM's recording of the mover setpoints (12-04): noted, not checked."""
+    assert "records no mover setpoints (the pySliceBPM GUI, or its notebooks before 12-04): not checked" in call(
+        block.ref, work, SCAN, accept_poor_match=True)
+
+
 def test_status(work):
     call(block.ref, work, SCAN, accept_poor_match=True)
     out = call(block.status, work)

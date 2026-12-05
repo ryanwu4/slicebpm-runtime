@@ -7,7 +7,7 @@ from .machine import pot_report, read_pots, read_pvs
 from .measure import ip_offsets, ip_text, poor_note, scan_quantities
 from .model import gui_jacobian, spacing_gui
 from .pvs import GUI_PV
-from .scans import register_scans
+from .scans import check_setpoints, register_scans
 from .solve import solve_step
 from .state import load_state, log, save_state
 from .util import die, now_iso
@@ -40,6 +40,7 @@ def cmd_step(a):
                 "mover can sit up to ~0.1 mm off; pot_tol_mm loosens the check. Nothing was saved.")
     vals, sig, sc = scan_quantities(st, a.scan)
     register_scans(st, [sc], "step")
+    check_setpoints(sc["meta"], st["setpoints"], "the tool's record")
     names = ref["names"]
     poor_note(st)
     Jg, src = gui_jacobian(st, names)

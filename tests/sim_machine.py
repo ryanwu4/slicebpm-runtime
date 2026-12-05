@@ -87,6 +87,10 @@ class Machine:
             f.attrs["timestamp"] = datetime.now().isoformat()
             ms = f.create_group("machine_state")
             ms.attrs["bc20_efb"] = 0.0
+            for x in AXES:                                      # as pySliceBPM records since 12-04, at the sweep's end
+                ms.attrs[f"sext_mover:{GUI_PV[x]}"] = self.gui[x]
+            for supply, kG in (("2145", 683.77), ("2165", -3715.27), ("2335", -3487.47), ("2365", 984.59)):
+                ms.attrs[f"sext_bact:LI20:LGPS:{supply}"] = kG
             tm = qs / qs.max() * 1.2e9 * (1 + 0.03 * self.rng.normal(size=len(qs)))
             f["raw/bpm/TMIT_2445"], f["raw/bpm/TMIT_3156"], f["raw/bpm/TMIT_3218"] = tm, tm * 1.1, tm * 1.05
             for ch, key in KEY.items():
@@ -94,7 +98,10 @@ class Machine:
                 quad = 0.05 * (A @ (self.J[ch] @ (du ** 2 / 200.0 * np.sign(du))))       # 5 % at 200 um
                 u = lin + quad + self.off[ch] + self.drift[ch] + NOISE[ch] * self.rng.normal(size=len(qs))
                 f[f"raw/bpm/{key}"] = u * 1e-3                                           # mm
-            f["analyzed/energy"] = E
+            f.attrs["E0_GeV"], f.attrs["E_SLOPE_GeV_mm"] = 10.0, 0.0834      # pySliceBPM: E = E0 + E_SLOPE x BPM 2445 x
+            f["raw/bpm/X_2445"] = (E - 10.0) / 0.0834
+            f["analyzed/energy"] = E                            # every shot kept (pySliceBPM's filters drop none here)
+            f["analyzed/charge"] = tm * 1.602e-10
             f["analyzed/jaw_left"], f["analyzed/jaw_right"] = self.jl, self.jr
             f["raw"].attrs["t_start"] = t_start                 # epoch seconds, as pySliceBPM writes it
             f["transport_matrix"] = self.M                      # BPM 3156 -> 3218, and the IP's z, as 12-03's file

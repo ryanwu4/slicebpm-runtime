@@ -3,7 +3,7 @@ import numpy as np
 
 from .config import AXES, C_SIGNIF, CHI2_SHAPE
 from .measure import poor_note, scan_quantities
-from .scans import register_scans
+from .scans import check_setpoints, register_scans
 from .state import load_state, log, save_state
 from .util import die, now_iso
 
@@ -19,6 +19,9 @@ def cmd_pair(a):
     if len({qq[2]["meta"]["sha"] for qq in q}) < 4:
         die("the four pair files are not four different scans")
     register_scans(st, [qq[2] for qq in q], f"pair {a.axis}")
+    for role, off, qq in zip(("0", "+h", "0", "-h"), (0.0, a.h_um, 0.0, -a.h_um), q):
+        want = dict(st["setpoints"], **{a.axis: st["setpoints"][a.axis] + off * 1e-3})
+        check_setpoints(qq[2]["meta"], want, f"{a.axis} at its setpoint {role}")
     for role, qq in zip(("0", f"+{a.h_um:g}", "0", f"-{a.h_um:g}"), q):
         print(f"  {role:>5s} um: {qq[2]['meta']['file']} ({qq[2]['meta']['timestamp']})")
     names = st["ref"]["names"]

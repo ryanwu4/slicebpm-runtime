@@ -39,7 +39,8 @@ def test_reads_the_12_03_scan():
 @pytest.mark.parametrize("edit, msg", [
     (lambda f: f.attrs.__setitem__("schema_version", 1), "schema_version"),
     (lambda f: f.attrs.__delitem__("Q0D_B"), "no Q0D_B"),
-    (lambda f: f["raw/bpm/TMIT_2445"].__setitem__(slice(None), np.nan), "no finite shot"),
+    (lambda f: f["raw/bpm/TMIT_3218"].__setitem__(slice(None), np.nan), "no finite shot"),
+    (lambda f: f["raw/bpm/TMIT_2445"].__setitem__(slice(None), np.nan), "do not line up"),
     (lambda f: f["raw/bpm/TMIT_3218"].__setitem__(slice(0, 80), 0.0), "valid shots"),
 ])
 def test_refuses_bad_scans(scan_copy, edit, msg):
@@ -54,6 +55,76 @@ def test_lost_shots_are_dropped_and_counted(scan_copy):
         f["raw/bpm/TMIT_3218"][...] = t
     sc = read_scan(scan_copy(edit=lose))
     assert sc["meta"]["lost_frac"] > 0 and sc["meta"]["n_valid"] < read_scan(SCAN)["meta"]["n_valid"]
+
+
+def drop_analyzed_rows(f, rows):
+    """As pySliceBPM's filters do: those shots left out of analyzed/, raw/ untouched."""
+    for k in list(f["analyzed"].keys()):
+        v = np.delete(f["analyzed"][k][()], rows)
+        del f["analyzed"][k]
+        f["analyzed"][k] = v
+
+
+def test_shots_dropped_by_pysliceBPM_are_lined_up(scan_copy):
+    """pySliceBPM keeps only its valid shots under analyzed/ (here 3, one with no BPM 3156 reading) and every shot
+    under raw/: the rest must be read exactly as before, shot for shot."""
+    full = read_scan(SCAN)
+    with h5py.File(SCAN, "r") as f:
+        gone = f["analyzed/energy"][()][[3, 40, 77]]
+
+    def edit(f):
+        drop_analyzed_rows(f, [3, 40, 77])
+        x = f["raw/bpm/X_3156"][()]
+        x[40] = np.nan
+        f["raw/bpm/X_3156"][...] = x
+    sc = read_scan(scan_copy(edit=edit))
+    keep = ~np.isin(full["E"], gone)
+    assert sc["meta"]["n_dropped_by_pySliceBPM"] == 3 and len(sc["E"]) == keep.sum()
+    for k in ("E", "q", "jaw", "x1", "y1", "x2", "y2"):
+        assert np.array_equal(sc[k], full[k][keep]), k
+
+
+def test_a_kept_shot_without_energy_lines_up(scan_copy):
+    """The GUI's pySliceBPM (12-04 18:44 scan) keeps a shot with no BPM 2445 x: its energy is NaN under analyzed/ and
+    raw/. The scan reads, without that shot; shots 3 and 77, dropped by pySliceBPM, still line up after it."""
+    full = read_scan(SCAN)
+
+    def edit(f):
+        x = f["raw/bpm/X_2445"][()]
+        x[40] = np.nan
+        f["raw/bpm/X_2445"][...] = x
+        e = f["analyzed/energy"][()]
+        e[40] = np.nan
+        f["analyzed/energy"][...] = e
+        drop_analyzed_rows(f, [3, 77])
+    sc = read_scan(scan_copy(edit=edit))
+    keep = ~np.isin(np.arange(len(full["E"])), [3, 40, 77])
+    assert sc["meta"]["n_dropped_by_pySliceBPM"] == 2 and np.array_equal(sc["E"], full["E"][keep])
+
+
+def test_analyzed_rows_that_match_no_raw_shot_refused(scan_copy):
+    def edit(f):
+        e = f["analyzed/energy"][()]
+        e[10] += 1e-6
+        f["analyzed/energy"][...] = e
+    with pytest.raises(Refused, match="do not line up"):
+        read_scan(scan_copy(edit=edit))
+
+
+def test_raw_arrays_cut_to_the_shortest(scan_copy):
+    def edit(f):
+        v = f["raw/bpm/X_3218"][()]
+        del f["raw/bpm/X_3218"]
+        f["raw/bpm/X_3218"] = np.append(v, [0.1, 0.2])
+    assert np.array_equal(read_scan(scan_copy(edit=edit))["x2"], read_scan(SCAN)["x2"])
+
+
+def test_z_target_given_by_name(scan_copy):
+    """pySliceBPM's scan.ipynb sets z_target='IPWS1' and stores the number as z_target_m."""
+    def edit(f):
+        f["config"].attrs["z_target"] = "IPWS1"
+        f["config"].attrs["z_target_m"] = 1993.91
+    assert read_scan(scan_copy(edit=edit))["z_target"] == pytest.approx(1993.91)
 
 
 def test_scan_without_transport_matrix_reads(scan_copy):

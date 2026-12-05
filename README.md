@@ -61,9 +61,15 @@ The model side stays in `xtcav-gpsr-tuning`, because it needs the surrogate:
 
 `latest_scan()` / `latest_scans(n)` take the newest pySliceBPM files from `/u1/facet/matlab/data/YYYY/YYYY-MM/YYYY-MM-DD/` and print each with its age, so the operator sees which files a call uses. A refused call prints `REFUSED:` and why.
 
+**Reading pySliceBPM's files** (checked against its code, Yiheng's `slicebpm2027_1204`, 12-04):
+- Only continuous scans (`pySliceBPM_NNNNN_cont_<date>-<time>[-microseconds].h5`) are picked up.
+- pySliceBPM saves every shot under `raw/` but only the shots its filters keep under `analyzed/`, in the same order. The reader lines the two up on each shot's energy (E0 + E_SLOPE × BPM 2445 x) and charge, and refuses a file where they do not line up.
+- `z_target` may be a name (`'IPWS1'`); the number is read from `z_target_m`.
+- A BPM offset set in pySliceBPM (e.g. its 1.35 mm on 3218 x) changes only its own `analyzed/` positions. The tool reads `raw/`, and its quantities (differences from the reference, drive − witness) do not depend on a constant offset.
+
 Type the moves, run `applied`, and only then take the next scan. A scan that started before the last `applied` or `sync` is refused, as is a scan already used.
 
-The step also compares what the scan shows with the change the last moves should make, and refuses below half of it. That only works when the predicted change is well above the noise (its error below 0.15). In the simulation, steps of about 100 µm never got there, so moves that were marked but never typed were not caught. For ordinary steps, the protection is the order: type, then `applied`, then scan. With `check_pvs=True`, a GUI that differs from the tool's setpoints is also refused.
+The step also compares what the scan shows with the change the last moves should make, and refuses below half of it. That only works when the predicted change is well above the noise (its error below 0.15). In the simulation, steps of about 100 µm never got there. For those steps, the setpoints each scan records (below) catch moves marked but never typed, and with `check_pvs=True` a GUI that differs from the tool's setpoints is refused before the scan is read.
 
 ## What each step prints and checks
 
@@ -76,6 +82,7 @@ The step also compares what the scan shows with the change the last moves should
 - **Spacing.** The model's change of the drive–witness spacing and of drive σz, for this step and since the start. x offsets in S2EL and S2ER change BC20's R56. Overlap holds the spacing change since the start to about 1 µm, softly (`spacing_tol_um`).
 - **Pots.** `check_pvs=True` refuses while a mover's pot is more than 0.1 mm from its setpoint, after subtracting its offset at `init`. A refused scan is not used up; take a new one once the movers have arrived (1–12 s). `applied` and `sync` with `read_pvs=True` warn.
 - **Transmission.** Each scan's TMIT 3218 / 2445 against the reference's, with a warning below 95 %.
+- **The scan's own record of the movers.** Since 12-04 pySliceBPM records the 8 mover setpoints and the 4 sextupole strength readbacks at the end of each sweep. `ref`, `pair` and `step` refuse a scan whose setpoints differ from the tool's record by more than 5 µm; for a pair, from 0, +h, 0, −h on its axis. This catches what the change check misses on ordinary steps: moves marked `applied` but never typed (refused on all four simulated machines), a pair file out of place, a mover moved by hand. They also refuse a scan whose strengths differ from the reference's by more than 0.1 %. Older scans are noted, not checked.
 
 **`machine()`, on demand.** It reads 130 PVs and flags any that differ from the 12-03 fit point. The fit took only L1, L2 and B5D36 from the machine; everything else is its fitted 12-03 state, so any other change moves us off the fit point.
 - **What it reads:** the deploy's step-record groups.
