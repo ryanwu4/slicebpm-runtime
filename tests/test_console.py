@@ -46,7 +46,8 @@ def test_settings():
     ns = {}
     exec(SETTINGS, ns)
     assert set(ns["PAIR_AXES"]) <= set(AXES) and (REPO / ns["RESPONSE"]).is_file()
-    assert ns["WORK"].startswith("/") and ns["READ_PVS"] is True and ns["H_UM"] == 200
+    assert ns["WORK"].startswith("/") and ns["READ_PVS"] is True and ns["STEP_AXES"] is None
+    assert ns["H_UM"] == {"S2ER_x": 200, "S2EL_y": 200, "S2EL_x": 300, "S2ER_y": 300} and set(ns["H_UM"]) == set(ns["PAIR_AXES"])
 
 
 def test_dry_run_in_order(tmp_path, monkeypatch):
@@ -89,7 +90,7 @@ def test_dry_run_in_order(tmp_path, monkeypatch):
             scan()
         elif "block.pair(" in src:
             x = ns["PAIR_AXES"][int(src.split("PAIR_AXES[")[1][0])]
-            for h in (0.0, ns["H_UM"] * 1e-3, 0.0, -ns["H_UM"] * 1e-3):
+            for h in (0.0, ns["H_UM"][x] * 1e-3, 0.0, -ns["H_UM"][x] * 1e-3):
                 M.gui[x] = M.gui0[x] + h
                 scan()
             M.gui[x] = M.gui0[x]
