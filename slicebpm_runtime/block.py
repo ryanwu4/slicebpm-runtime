@@ -116,14 +116,15 @@ def machine(reference=FIT_POINT_FILE, reads=BEAM_READS, show_all=False, work=Non
                                        work=None if work is None else str(work)))
 
 
-def latest_scan(root=SCAN_ROOT):
-    """The newest pySliceBPM file (printed with its age)."""
-    return newest_scans(1, root)[0]
+def latest_scan(root=None):
+    """The newest pySliceBPM file under root (default SCAN_ROOT, pySliceBPM's folder), printed with its age."""
+    return newest_scans(1, root or SCAN_ROOT)[0]
 
 
-def latest_scans(n, root=SCAN_ROOT):
-    """The n newest pySliceBPM files, oldest first: the order they were taken (printed with their ages)."""
-    return newest_scans(n, root)
+def latest_scans(n, root=None):
+    """The n newest pySliceBPM files under root (default SCAN_ROOT), oldest first: the order they were taken (printed
+    with their ages)."""
+    return newest_scans(n, root or SCAN_ROOT)
 
 
 def check_env():

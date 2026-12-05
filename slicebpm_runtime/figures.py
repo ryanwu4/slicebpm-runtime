@@ -14,9 +14,12 @@ def _slices(r):
 
 
 def _figure():
-    from matplotlib.figure import Figure             # not pyplot: the cell shows the returned figure once
-    fig = Figure(figsize=(11, 7), layout="constrained")
-    return fig, fig.subplots(2, 2, sharex=True)
+    """A 2 x 2 figure, closed in pyplot so that a notebook cell shows the returned figure once (pyplot's import is
+    what sets up a Jupyter kernel's figure display)."""
+    import matplotlib.pyplot as plt
+    fig, axs = plt.subplots(2, 2, sharex=True, figsize=(11, 7), layout="constrained")
+    plt.close(fig)
+    return fig, axs
 
 
 def step(r):
