@@ -9,6 +9,14 @@ from .pvs import FIT_POINT_BEAM, FIT_POINT_MAGNETS, FIT_POINT_SLOW, GUI_PV, POT_
 from .util import die
 
 
+def pyepics_version():
+    try:
+        import epics
+    except ImportError:
+        return None
+    return epics.__version__
+
+
 def read_pvs():
     try:
         import epics

@@ -1,17 +1,39 @@
 """pySliceBPM scan files: reading the valid shots, the bookkeeping that uses each scan once and in time order, and the
 checks of a scan against the reference (Q0D, BC20 energy feedback, jaw gap, transmission)."""
-from datetime import datetime
+import re
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import numpy as np
 
-from .config import CH, MIN_SHOTS, TRANS_DROP
+from .config import CH, MIN_SHOTS, SCAN_ROOT, TRANS_DROP
 from .util import die, norm_state, now_iso, parse_time, sha, text
 
 try:
     import h5py
-except ImportError:                                  # the deploy's prod env has no h5py; pySliceBPM's env does
+except ImportError:                                  # facet-srv01's python3 has it (ACR anaconda python3_rhel7_env)
     h5py = None
+
+SCAN_NAME = re.compile(r"^pySliceBPM_.*_(\d{4}-\d{2}-\d{2}-\d{6})\.h5$")     # ..._cont_2026-12-03-105753.h5
+
+
+def newest_scans(n, root=SCAN_ROOT, now=None):
+    """The n newest pySliceBPM files in today's and yesterday's folders under root, oldest first (the order taken),
+    by the time in their names (when pySliceBPM saved them); each printed with its age, so the operator sees which
+    files a call will use."""
+    now = now or datetime.now()
+    found = []
+    for day in (now - timedelta(days=1), now):
+        for p in (Path(root) / f"{day:%Y}" / f"{day:%Y-%m}" / f"{day:%Y-%m-%d}").glob("pySliceBPM_*.h5"):
+            m = SCAN_NAME.match(p.name)
+            if m:
+                found.append((datetime.strptime(m.group(1), "%Y-%m-%d-%H%M%S"), p))
+    if len(found) < n:
+        die(f"{len(found)} pySliceBPM file(s) under {root} for today and yesterday, not the {n} asked for")
+    picked = sorted(found)[-n:]
+    for t, p in picked:
+        print(f"  {p.name}  (saved {(now - t).total_seconds() / 60:.1f} min ago)")
+    return [p for _, p in picked]
 
 
 def scan_time(m, st):

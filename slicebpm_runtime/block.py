@@ -4,17 +4,25 @@ Each function checks its arguments, holds the work folder for the call (one call
 as one namespace to its command's module (cmd_*.py), which does the work and prints what the operator needs. A
 refusal raises Refused with the reason; nothing is saved by a refused call unless its message says otherwise.
 """
+import platform
+import sys
+from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
 
+import numpy as np
+
+from . import code_sha256
 from .cmd_machine import cmd_machine
 from .cmd_pair import cmd_pair
 from .cmd_record import cmd_applied, cmd_status, cmd_sync
 from .cmd_setup import cmd_init, cmd_ref
 from .cmd_step import cmd_step
-from .config import BEAM_READS, CH, FIT_POINT_FILE, POT_TOL_MM
+from .config import BEAM_READS, CH, FIT_POINT_FILE, POT_TOL_MM, REPO_DIR, SCAN_ROOT
+from .machine import pyepics_version
+from .scans import h5py, newest_scans
 from .state import lock
-from .util import die
+from .util import die, sha
 
 
 def _paths(scans):
@@ -108,4 +116,32 @@ def machine(reference=FIT_POINT_FILE, reads=BEAM_READS, show_all=False, work=Non
                                        work=None if work is None else str(work)))
 
 
-__all__ = ["init", "ref", "pair", "step", "applied", "sync", "status", "machine"]
+def latest_scan(root=SCAN_ROOT):
+    """The newest pySliceBPM file (printed with its age)."""
+    return newest_scans(1, root)[0]
+
+
+def latest_scans(n, root=SCAN_ROOT):
+    """The n newest pySliceBPM files, oldest first: the order they were taken (printed with their ages)."""
+    return newest_scans(n, root)
+
+
+def check_env():
+    """Which code and Python run here, their libraries, today's scan folder, and the files in response/ with their
+    sha256: the code hash must be the release's (`pixi run code-hash` off-site)."""
+    try:
+        import matplotlib
+        mpl = matplotlib.__version__
+    except ImportError:
+        mpl = None
+    today = Path(SCAN_ROOT) / f"{datetime.now():%Y/%Y-%m/%Y-%m-%d}"
+    info = {"code_sha256": code_sha256(), "python": f"{sys.executable} ({platform.python_version()})",
+            "numpy": np.__version__, "h5py": getattr(h5py, "__version__", None), "pyepics": pyepics_version(),
+            "matplotlib": mpl, "scan_folder_today": f"{today} ({'exists' if today.is_dir() else 'NOT FOUND'})",
+            "response_files": {f.name: sha(f)[:8] for f in sorted((REPO_DIR / "response").glob("*.json"))}}
+    for k, v in info.items():
+        print(f"{k:18s} {v}")
+    return info
+
+
+__all__ = ["check_env", "latest_scan", "latest_scans", "init", "ref", "pair", "step", "applied", "sync", "status", "machine"]
