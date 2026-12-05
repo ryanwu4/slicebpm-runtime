@@ -113,3 +113,14 @@ def test_a_refused_call_leaves_the_work_folder_usable(work):
         kept = exc                                                # noqa: F841 (held, as IPython holds the last one)
     call(block.ref, work, SCAN, accept_poor_match=True)
     assert "reference:" in call(block.status, work)
+
+
+def test_reference_scans_at_other_jaw_settings_refused(work, tmp_path):
+    from slicebpm_runtime.util import Refused
+    other = tmp_path / "other.h5"
+    shutil.copy(SCAN, other)
+    with h5py.File(other, "r+") as f:
+        f["machine_state"].attrs["right_jaw_set"] = 0.85
+        f.attrs["timestamp"] = "2026-12-03T10:59:00"
+    with pytest.raises(Refused, match="jaw gap setting differs between the reference scans"):
+        block.ref(work, [SCAN, other], accept_poor_match=True)
