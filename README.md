@@ -19,7 +19,7 @@ Sextupole-mover corrections from slice-BPM scans, for the FACET-II slice-BPM blo
 | `slicebpm_runtime/config.py` | Axes, channels, every threshold, the model's spacing sensitivity |
 | `slicebpm_runtime/state.py` | The work folder: lock, `state.json` (atomic), `log.jsonl`, limits |
 | `slicebpm_runtime/scans.py` | Reading a scan; each scan used once and in time order; checks against the reference |
-| `slicebpm_runtime/measure.py` | Cut, slices, per-shot noise, measured quantities |
+| `slicebpm_runtime/measure.py` | Cut, slices, per-shot noise, measured quantities, IP offsets |
 | `slicebpm_runtime/model.py` | The response bins lined up with a scan, model quantities, columns per GUI µm, spacing per GUI µm |
 | `slicebpm_runtime/solve.py` | The step: least squares, trust region, mover limits, hold rows |
 | `slicebpm_runtime/cmd_setup.py` | `init`, `ref` |
@@ -57,6 +57,7 @@ The step also compares what the scan shows with the change the last moves should
 ## What each step prints and checks
 
 - **The move table**, with the predicted miss after the step, the singular values, and the largest predicted change outside the objective (overlap).
+- **IP offsets.** Witness − drive x, x′, y, y′ at IPWS1, in the convention of Sergei Kladov's `bunch_measure`, with his 20 µm / µrad target. They are computed from BPMs 3156 and 3218 through the scan file's transport matrix, and equal pySliceBPM's own analysis per shot.
 - **Spacing.** The model's change of the drive–witness spacing and of drive σz, for this step and since the start. x offsets in S2EL and S2ER change BC20's R56. Overlap holds the spacing change since the start to about 1 µm, softly (`--spacing-tol-um`).
 - **Pots.** `--check-pvs` refuses while a mover's pot is more than 0.1 mm from its setpoint, after subtracting its offset at `init`. A refused scan is not used up; take a new one once the movers have arrived (1–12 s). `applied --read-pvs` and `sync --read-pvs` warn.
 - **Transmission.** Each scan's TMIT 3218 / 2445 against the reference's, with a warning below 95 %.
@@ -115,3 +116,4 @@ Run with `python3`, which is the LCLS anaconda `python3_rhel7_env` (numpy, h5py,
 - The first commit is the single-file tool as copied to facet-srv01 on 12-04 05:05 (sha256 `978b0222…`).
 - Mover pots, spacing prediction and hold, transmission; still one file (`1f667ca9…`). Reviewed.
 - Split into the package with no change in behaviour (the same results and printed output on four simulated machines), and the pytest suite.
+- IP offsets in `ref` and `step` (printout only).

@@ -51,7 +51,7 @@ def test_block_meets_the_success_bar(runs, seed):
 
 def test_block_prints_the_new_checks(runs):
     log = runs[1][0]
-    assert "transmission 3218 / 2445" in log
+    assert "transmission 3218 / 2445" in log and "at the IP (IPWS1), witness - drive" in log
     assert "spacing change since the start held to ~1 um" in log
 
 
