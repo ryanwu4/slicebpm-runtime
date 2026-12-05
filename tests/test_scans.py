@@ -61,12 +61,13 @@ def scans_at(scan_copy, *starts):
     return out
 
 
-def test_each_scan_used_once(scan_copy):
+@pytest.mark.parametrize("role", ["step", "pair S2EL_x"])
+def test_each_scan_used_once(scan_copy, role):
     st = make_state()
     a, = scans_at(scan_copy, time.time())
     register_scans(st, [a], "step")
     with pytest.raises(SystemExit, match="already used"):
-        register_scans(st, [a], "step")
+        register_scans(st, [a], role)
 
 
 def test_reference_may_be_reused_as_reference(scan_copy):
@@ -78,12 +79,13 @@ def test_reference_may_be_reused_as_reference(scan_copy):
         register_scans(st, [a], "step")
 
 
-def test_scan_started_before_the_last_move_is_refused(scan_copy):
+@pytest.mark.parametrize("role", ["step", "pair S2EL_x"])
+def test_scan_started_before_the_last_move_is_refused(scan_copy, role):
     now = time.time()
     st = make_state(moved_at=now)
     old, = scans_at(scan_copy, now - 5)
     with pytest.raises(SystemExit, match="before the last applied"):
-        register_scans(st, [old], "step")
+        register_scans(st, [old], role)
 
 
 def test_step_scan_must_be_newer_than_the_last_used(scan_copy):

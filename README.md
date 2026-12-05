@@ -52,6 +52,8 @@ python3 -m slicebpm_runtime status  --work W
 
 Type the moves, run `applied`, and only then take the next scan. A scan that started before the last `applied` or `sync` is refused, as is a scan already used.
 
+The step also compares what the scan shows with the change the last moves should make, and refuses below half of it. That only works when the predicted change is well above the noise (its error below 0.15). In the simulation, steps of about 100 µm never got there, so moves that were marked but never typed were not caught. For ordinary steps, the protection is the order: type, then `applied`, then scan. With `--check-pvs`, a GUI that differs from the tool's setpoints is also refused.
+
 ## What each step prints and checks
 
 - **The move table**, with the predicted miss after the step, the singular values, and the largest predicted change outside the objective (overlap).
@@ -75,7 +77,15 @@ What the tests cover:
   - columns scaled 0.8–1.25 and mixed with a neighbour, with random GUI signs;
   - 5 % quadratic terms, BPM offsets, drift, and per-shot noise as on 12-03.
 
-  The results must equal `tests/data/expected/` (made with the tool as reviewed on 12-04). The mover-pot checks (`tests/pot_check.py`, a fake pyepics) run on each machine's work folder.
+  The results must equal `tests/data/expected/` (made with the tool as reviewed on 12-04), so they detect a change rather than prove correctness; the success bar is the independent check.
+  - Before each move is typed, every row of the printed move table is checked against the tool's proposal and the simulated GUI: the axes moved, each axis's GUI PV, and now, move and new.
+  - The mover-pot checks (`tests/pot_check.py`, a fake pyepics) run on each machine's work folder.
+  - Copies of a finished block test the refusals the block does not reach:
+    - a 10 µm typo;
+    - a scan showing none of a large predicted change;
+    - a scan started before a `sync`;
+    - a new reference;
+    - a pair without signal.
 - **The other test files** check one module each, mostly on the 12-03 10:57 scan in `tests/data/`.
 - **Python 3.6:** the package also runs under it, and the simulated block gives identical results; run the simulation with `--python` pointing at a 3.6 interpreter.
 

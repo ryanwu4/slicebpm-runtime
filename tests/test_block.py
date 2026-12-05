@@ -1,6 +1,7 @@
 """The whole block against the simulated machine (tests/sim_machine.py), on four machines: the results must equal
-tests/data/expected/ (made with the tool as reviewed on 12-04), and the mover-pot checks (tests/pot_check.py) must
-pass on the work folder it leaves. About a minute per machine."""
+tests/data/expected/ (made with the tool as reviewed on 12-04), every printed move table must match the proposal and
+the GUI (checked by the simulation before it types), and the mover-pot checks (tests/pot_check.py) must pass on the
+work folder it leaves. Then the refusals the block does not reach, on copies of a finished block. About a minute."""
 import json
 import shutil
 import subprocess
@@ -72,12 +73,12 @@ def block_copy(runs, tmp_path):
     last = sorted(src.glob("scan_*.h5"))[-1]
     count = [0]
 
-    def new_scan():
+    def new_scan(t_start=None):
         count[0] += 1
         p = tmp_path / f"new_{count[0]}.h5"
         shutil.copy(last, p)
         with h5py.File(p, "r+") as f:
-            f["raw"].attrs["t_start"] = time.time() + count[0]
+            f["raw"].attrs["t_start"] = time.time() + count[0] if t_start is None else t_start
             f.attrs["copy"] = count[0]                   # a different sha256
         return p
     return work, new_scan
@@ -133,3 +134,45 @@ def test_status_shows_an_unmarked_table(runs, tmp_path):
     assert "the unmarked move table is replaced" in tool("sync", "--work", work, "--setpoints",
                                                          *[f"{x}={v}" for x, v in
                                                            json.loads((work / "state.json").read_text())["setpoints"].items()])
+
+
+def state(work):
+    return json.loads((work / "state.json").read_text())
+
+
+def test_applied_refuses_a_typo_of_10_um(runs, tmp_path):
+    work, new_scan = block_copy(runs, tmp_path)
+    time.sleep(1.1)
+    tool("step", "--work", work, new_scan(), "--objective", "return")
+    st = state(work)
+    prop = {x: st["setpoints"][x] + st["pending"]["proposed_um"][x] * 1e-3 for x in st["setpoints"]}
+    x = next(x for x, v in st["pending"]["proposed_um"].items() if v)
+    typed = lambda d: [f"{a}={v + (d if a == x else 0.0):.4f}" for a, v in prop.items()]     # noqa: E731
+    assert "differ from the move table by > 5 um" in tool("applied", "--work", work, "--setpoints", *typed(0.010), ok=False)
+    tool("applied", "--work", work, "--setpoints", *typed(0.004))
+    assert state(work)["pending"]["applied"]
+
+
+def test_scan_without_the_predicted_change_is_refused(runs, tmp_path):
+    """The moves were marked applied, but the next scan shows none of their predicted change (the same beam)."""
+    work, new_scan = block_copy(runs, tmp_path)
+    time.sleep(1.1)
+    tool("step", "--work", work, new_scan(), "--objective", "return")
+    st = state(work)
+    typed = {x: st["setpoints"][x] + st["pending"]["proposed_um"][x] * 1e-3 for x in st["setpoints"]}
+    typed["S2ER_x"] += 0.2                                       # a large move, so the change is well above the noise
+    tool("applied", "--work", work, "--setpoints", *[f"{x}={v:.4f}" for x, v in typed.items()], "--confirm")
+    same = new_scan()                                            # the same beam as the scan before the moves
+    out = tool("step", "--work", work, same, "--objective", "return", ok=False)
+    assert "of the change the last moves should make" in out and "Nothing was saved" in out
+    assert "seen / predicted change along the prediction 0.00" in out
+    tool("step", "--work", work, same, "--objective", "return", "--force-scan")
+
+
+def test_sync_counts_as_a_move_for_the_scan_times(runs, tmp_path):
+    work, new_scan = block_copy(runs, tmp_path)
+    before = new_scan(t_start=time.time())
+    time.sleep(0.1)
+    tool("sync", "--work", work, "--setpoints", *[f"{x}={v}" for x, v in state(work)["setpoints"].items()])
+    out = tool("step", "--work", work, before, "--objective", "return", ok=False)
+    assert "before the last applied / sync" in out
