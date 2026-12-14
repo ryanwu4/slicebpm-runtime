@@ -213,3 +213,24 @@ def test_check_against_ref(capsys):
     for kw, msg in ((dict(Q0D_B=-110.0), "Q0D"), (dict(bc20_efb="1"), "energy feedback"), (dict(gap_mm=1.0), "jaw gap")):
         with pytest.raises(Refused, match=msg):
             check_against_ref({"ref": ref_of(sc, **kw)}, sc)
+
+
+def test_jaw_gap_setting_checked_not_the_measured_gap(scan_copy, capsys):
+    """12-04: the measured gap wandered 0.15-0.27 mm from scan to scan at one 0.3 mm setting. Same setting with the
+    measured gap 0.08 mm wider: noted, not refused; another setting: refused. A reference made before the setting was
+    kept reads it from its first scan's file."""
+    sc = read_scan(SCAN)
+    assert sc["meta"]["gap_set_mm"] == pytest.approx(0.3)
+    wide = dict(sc, gap=sc["gap"] + 0.08)
+    check_against_ref({"ref": ref_of(sc, gap_set_mm=0.3)}, wide)
+    assert "wanders during the sweep; not refused" in capsys.readouterr().out
+    with pytest.raises(Refused, match="jaw gap set to 0.300 mm, the reference's 0.250"):
+        check_against_ref({"ref": ref_of(sc, gap_set_mm=0.25)}, sc)
+    old_ref = ref_of(sc, files=[{"file": str(SCAN)}])                 # no gap_set_mm: read from its file
+    check_against_ref({"ref": old_ref}, wide)
+    assert "not refused" in capsys.readouterr().out
+
+    def edit(f):
+        f["machine_state"].attrs["right_jaw_set"] = 0.85
+    with pytest.raises(Refused, match="jaw gap set to 0.250 mm, the reference's 0.300"):
+        check_against_ref({"ref": old_ref}, read_scan(scan_copy(edit=edit)))

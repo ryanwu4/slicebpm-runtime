@@ -5,7 +5,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .config import AXES, CH, EDGE_Q, MODEL_AXIS, NSLICE, POT_TOL_MM, SPACING_SENS, WITNESS_SHARE_MIN
+from .config import AXES, CH, EDGE_Q, GAP_SET_TOL_MM, MODEL_AXIS, NSLICE, POT_TOL_MM, SPACING_SENS, WITNESS_SHARE_MIN
 from .machine import pot_report, read_pots, read_pvs
 from .measure import auto_cut, ip_offsets, ip_text, measured_quantities, text_profile, trend_fit, windows
 from .model import align_energy, model_quantities
@@ -71,6 +71,9 @@ def cmd_ref(a):
             die("Q0D differs between the reference scans")
         if s["meta"]["bc20_efb"] != scans[0]["meta"]["bc20_efb"]:
             die("the BC20 energy feedback state differs between the reference scans")
+        g0, g = scans[0]["meta"]["gap_set_mm"], s["meta"]["gap_set_mm"]
+        if g0 is not None and g is not None and abs(g - g0) > GAP_SET_TOL_MM:
+            die("the jaw gap setting differs between the reference scans")
     if len({s["meta"]["sha"] for s in scans}) < len(scans):
         die("the same scan is given twice")
     register_scans(st, scans, "ref")
@@ -106,6 +109,7 @@ def cmd_ref(a):
            "window_fixed_GeV": a.window_GeV, "gap_mm": float(np.median(sc["gap"])), "cut_GeV": cut,
            "slice_edges_GeV": edges, "E_ref_GeV": st["response"]["E_ref_GeV"], "Q0D_B": scans[0]["meta"]["Q0D_B"],
            "bc20_efb": scans[0]["meta"]["bc20_efb"], "sext_bact": scans[0]["meta"]["sext_bact"],
+           "gap_set_mm": scans[0]["meta"]["gap_set_mm"],
            "transmission": float(np.median([s["meta"]["transmission"] for s in scans]))}
     ref["trend"] = trend_fit(sc, cut)
     W = windows(ref, sc)

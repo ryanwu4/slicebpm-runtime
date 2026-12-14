@@ -34,6 +34,9 @@ IP_TARGET = 20.0             # his dispersion_correct target per component (um, 
 POT_TOL_MM = 0.10            # pot - setpoint, less its value at init, beyond which a mover has not arrived (Sergei's
                              # tolerance: a stopped S1 mover's pot repeated to ~0.08 mm on 11-19)
 TRANS_DROP = 0.05            # warn when a scan's TMIT 3218 / 2445 falls this much below the reference's
+GAP_SET_TOL_MM = 0.005       # jaw gap setting (right - left jaw setpoint) vs the reference's: a changed setting
+GAP_NOTE_MM = 0.03           # measured median gap vs the reference's beyond which a scan is noted (12-04: it wanders
+                             # 0.15-0.27 mm from scan to scan at one 0.3 mm setting)
 # drive - witness spacing (|z_d - z_w|) and drive sigma_z change per mm of MODEL mover offset, surrogate at the response
 # state (xtcav-gpsr-tuning scripts/stageG_d1203_mover_r56.py, central differences +-0.2 mm; response/spacing_sens_*.json):
 # x offsets in S2EL / S2ER change BC20's R56 (Sergei's 11-19 note: S2EL_X + S2ER_X, 1.7 mm R56 per 0.8 mm)
